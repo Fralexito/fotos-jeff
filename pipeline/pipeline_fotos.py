@@ -174,10 +174,20 @@ def anclajes_mediapipe(rgb: np.ndarray, alpha: np.ndarray, modelo_cara: str) -> 
 
 
 # --------------------------------------------------------- matting y defringe
-def trimapa(alpha0: np.ndarray, h_cara: float) -> np.ndarray:
+def trimapa(alpha0: np.ndarray, h_cara: float, color_fondo: np.ndarray | None = None) -> np.ndarray:
+    """Banda gris para el matting. Lo fino y seguro (borla, cordón, hebras gruesas) es más angosto
+    que la erosión y quedaría todo en la banda, donde el matting lo borra si su color se parece al de
+    la pared. Por eso, donde la red está segura y el color NO se parece al fondo, basta una erosión
+    mínima para darlo por sujeto."""
     r = max(6, int(0.035 * h_cara))
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    fg = cv2.erode((alpha0 > 0.95).astype(np.uint8), k)
+    seguro = (alpha0 > 0.95).astype(np.uint8)
+    fg = cv2.erode(seguro, k)
+    if color_fondo is not None:
+        r2 = max(2, r // 10)
+        fino = cv2.erode(seguro, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r2 + 1, 2 * r2 + 1)))
+        distinto = cv2.erode((color_fondo < 0.15).astype(np.uint8), np.ones((3, 3), np.uint8))
+        fg = fg | (fino & distinto)
     bg_lim = cv2.dilate((alpha0 > 0.05).astype(np.uint8), k)
     t = np.full(alpha0.shape, 0.5, np.float32)
     t[fg == 1] = 1.0
@@ -326,13 +336,14 @@ def limpiar_huecos_fondo(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
 
 
 def rescatar_borla(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
-                   parecido_fondo: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+                   parecido_fondo: np.ndarray | None = None,
+                   alpha_red: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Eleva alfa en los hilos dorados conectados al birrete. Devuelve (alpha, máscara).
     Excluye lo que se parece al fondo: una pared ocre o madera también cumple la regla del dorado."""
     h, w = alpha.shape
     x, y, wc, hc = anc.cara
     roi = np.zeros_like(alpha, bool)
-    x0, x1 = int(max(0, x + wc / 2 - 1.1 * wc)), int(min(w, x + wc / 2 + 1.1 * wc))
+    x0, x1 = int(max(0, x + wc / 2 - 1.5 * wc)), int(min(w, x + wc / 2 + 1.5 * wc))  # la borla cuelga del ala
     y0, y1 = int(max(0, y - 1.6 * hc)), int(min(h, anc.y_chin))
     roi[y0:y1, x0:x1] = True
     g = mascara_dorada(a_lab(rgb01)) & roi
@@ -341,7 +352,8 @@ def rescatar_borla(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
     g = cv2.morphologyEx(g.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     # conservar solo componentes que tocan la silueta opaca (birrete)
     n, etiquetas = cv2.connectedComponents(g, connectivity=8)
-    opaco = cv2.dilate((alpha > 0.9).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    base = alpha if alpha_red is None else np.maximum(alpha, alpha_red)  # lo que la red vio seguro
+    opaco = cv2.dilate((base > 0.9).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     validas = np.zeros(n, bool)
     validas[np.unique(etiquetas[opaco & (g > 0)])] = True
     validas[0] = False
@@ -416,8 +428,33 @@ def birrete_solido(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes) -> tuple
     return out, mask
 
 
+def ajustar_gamut(L: np.ndarray, a: np.ndarray, b: np.ndarray, peso: np.ndarray, pasos: int = 7):
+    """Baja la croma (mismo tono y luz) lo justo para que el color exista en sRGB. Si no, al pasar a
+    RGB se recorta un canal y el tono se corre: el azul intenso se vuelve morado."""
+    sel = peso > 0.05
+    if not sel.any():
+        return L, a, b
+    Ls, as_, bs = L[sel], a[sel], b[sel]
+    def dentro(k):
+        rgb = cv2.cvtColor(np.dstack([Ls, as_ * k, bs * k]).astype(np.float32)[None, ...].reshape(1, -1, 3),
+                           cv2.COLOR_Lab2RGB).reshape(-1, 3)
+        return ((rgb >= -0.002) & (rgb <= 1.002)).all(1)
+    lo, hi = np.zeros(len(Ls), np.float32), np.ones(len(Ls), np.float32)
+    ok = dentro(hi)
+    lo[ok] = 1.0
+    for _ in range(pasos):
+        mid = (lo + hi) / 2
+        bien = dentro(mid)
+        lo = np.where(bien, mid, lo)
+        hi = np.where(bien, hi, mid)
+    k = np.ones_like(L)
+    k[sel] = 1 + (lo - 1) * peso[sel]
+    return L, a * k, b * k
+
+
 def uniforme_limpio(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
-                    azul_obj=(None, 78.0), dorado_obj=(78.0, 74.0), plancha: float = 0.85) -> np.ndarray:
+                    azul_obj=(None, 78.0), dorado_obj=(78.0, 74.0), plancha: float = 0.85,
+                    azul_tono: float = 294.0) -> np.ndarray:
     """Toga y estola como recién planchadas, sin tocar piel ni cabello.
     1) Color: lleva el croma del azul y la luminosidad/croma del dorado a un objetivo fijo
        (la cámara los apaga y el azul se ve morado). Ganancia medida en cada foto.
@@ -449,6 +486,17 @@ def uniforme_limpio(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
         a, b = a * f, b * f
         if L_obj is not None:
             L = L + wm * float(np.clip(L_obj - np.median(L[sel]), 0, 12))
+    # tono: con cierta luz o balance de blancos la cámara corre el azul hacia el morado, y avivarlo
+    # lo empeora. Se lleva el tono de la tela azul hacia el azul rey real (hasta 25°).
+    hue = np.degrees(np.arctan2(b, a)) % 360
+    C = np.hypot(a, b)
+    dh = (hue - azul_tono + 180) % 360 - 180
+    sel = w_azul > 0.8
+    # solo si la tela es azul con tinte morado; una toga morada de verdad (tono lejos) no se toca
+    if sel.sum() > 2000 and abs(float(np.median(dh[sel]))) <= 22:
+        hue = hue - w_azul * np.clip(dh, -10, 25) * 0.9
+    a, b = C * np.cos(np.radians(hue)), C * np.sin(np.radians(hue))
+    L, a, b = ajustar_gamut(L, a, b, np.maximum(w_azul, w_oro))
     C = np.hypot(a, b) + 1e-6
 
     # 2) arrugas, a 1/4 de resolución para la base y los pliegues
@@ -508,6 +556,35 @@ def corregir_color(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
 
 
 # ----------------------------------------------------------------- geometría
+def mover_anclajes(anc: Anclajes, dx: float, dy: float) -> Anclajes:
+    """Los mismos anclajes en una imagen recortada que empieza en (dx, dy)."""
+    x, y, w, h = anc.cara
+    hom = None
+    if anc.hombros:
+        hom = (anc.hombros[0] - dx, anc.hombros[1] - dy, anc.hombros[2] - dx, anc.hombros[3] - dy)
+    nuevo = Anclajes(anc.y_top - dy, anc.y_chin - dy, anc.y_bot - dy, anc.x_c - dx, anc.theta_deg,
+                     (x - dx, y - dy, w, h), hom, anc.fuente)
+    if hasattr(anc, "parpadeo"):
+        nuevo.parpadeo = anc.parpadeo
+    return nuevo
+
+
+def recortar_al_cuadro(rgb01: np.ndarray, alpha0: np.ndarray, anc: Anclajes, nombre: str, dpi: int):
+    """Recorta la toma al rectángulo que cubre el cuadro final, con margen para el enderezado y los
+    filtros. Devuelve (rgb, alfa, anclajes movidos, (x0, y0))."""
+    h, w = alpha0.shape
+    enc = calcular_encuadre(anc, nombre, h, dpi)
+    x0, y0 = -enc.tx / enc.s, -enc.ty / enc.s
+    x1, y1 = (enc.W - enc.tx) / enc.s, (enc.H - enc.ty) / enc.s
+    m = 0.12 * max(x1 - x0, y1 - y0)
+    X0, Y0 = int(max(0, x0 - m)), int(max(0, y0 - m))
+    X1, Y1 = int(min(w, x1 + m)), int(min(h, y1 + m))
+    if (X1 - X0) * (Y1 - Y0) > 0.85 * w * h:
+        return rgb01, alpha0, anc, (0, 0)
+    return (np.ascontiguousarray(rgb01[Y0:Y1, X0:X1]), np.ascontiguousarray(alpha0[Y0:Y1, X0:X1]),
+            mover_anclajes(anc, X0, Y0), (X0, Y0))
+
+
 @dataclass
 class Encuadre:
     W: int
@@ -672,12 +749,17 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
         print(f"aviso: anclajes por silueta ({e})")
         anc = anclajes_desde_alpha(alpha0)
 
+    # solo se trabaja la parte de la toma que entra en el cuadro (con margen): la cámara da 24 MP y
+    # el cuadro usa menos de la mitad. El color y la limpieza van ~2x más rápido, el resultado es igual.
+    alto_original = rgb01.shape[0]
+    rgb01, alpha0, anc, (ox, oy) = recortar_al_cuadro(rgb01, alpha0, anc, producto, dpi)
+
     # 1) fondo atrapado entre mechones: lo que se parece a la pared deja de ser "seguro sujeto"
     alpha0 = solo_el_alumno(alpha0, anc)  # fuera la mano y el cartel con el nombre
     alpha0 = rellenar_huecos_toga(alpha0, anc)
     alpha, parecido, color_fondo = limpiar_huecos_fondo(rgb01, alpha0, anc)
     if refinar:
-        tri = trimapa(alpha0, anc.cara[3])
+        tri = trimapa(alpha0, anc.cara[3], color_fondo)
         libre = (mascara_piel_protegida(tri.shape, anc) == 0) & (alpha0 > 0.05)
         tri[libre & (parecido > 0.3)] = 0.5   # hebra o hueco: lo decide el matting
         tri[libre & (parecido > 0.85)] = 0.0  # pared clara entre mechones: fondo seguro
@@ -685,7 +767,7 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
         alpha = refinar_alpha(rgb01, alpha0, tri)
     if limpiar_uniforme:
         alpha, birrete = birrete_solido(rgb01, alpha, anc)
-    alpha, borla = rescatar_borla(rgb01, alpha, anc, color_fondo)
+    alpha, borla = rescatar_borla(rgb01, alpha, anc, color_fondo, alpha0)
     F = estimar_primer_plano(rgb01, alpha)
     F[borla] = rgb01[borla]  # el dorado ya es el color real
     if limpiar_uniforme:
@@ -694,7 +776,7 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
     F = corregir_color(F, alpha, anc)
     if limpiar_uniforme:
         F = uniforme_limpio(F, alpha, anc)
-    enc = calcular_encuadre(anc, producto, rgb01.shape[0], dpi)
+    enc = calcular_encuadre(anc, producto, alto_original - oy, dpi)
     cx, cy = anc.cara[0] + anc.cara[2] / 2, anc.cara[1] + anc.cara[3] / 2
     lienzo = renderizar(np.dstack([F, alpha]), enc, (cx, cy))
     a = lienzo[..., 3:4]
