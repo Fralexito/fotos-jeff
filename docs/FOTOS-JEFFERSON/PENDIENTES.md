@@ -16,9 +16,11 @@
 - [ ] Unir con el panel (leer `productos`) **solo cuando FADG lo pida**.
 
 ## Motor de edición
-- [ ] Quitar el cartel pegado al cuerpo (caso SARA) y arrugas finas de la toga.
-- [ ] Color: la toga a veces vira a morado; birrete roto en fondos cargados.
-- [ ] Velocidad: el matting en CPU es el cuello de botella (~35–40 s/foto); evaluar ViTMatte en GPU.
+- [x] Cartel pegado al cuerpo (caso SARA): `quitar_cartel` lo saca y rehace el borde de la toga (PR #45, 22-dic).
+- [x] Borla perdida en fondos cargados, toga que vira a morado y birrete roto (PR #45).
+- [ ] Arrugas finas de la toga.
+- [ ] Velocidad: con el recorte al cuadro bajó a ~25–28 s/foto en CPU (antes ~35–40). Siguiente: denoise NLM y desenfoques de `uniforme_limpio`; evaluar ViTMatte en GPU.
+- [ ] Probar el motor nuevo con BiRefNet en la GPU de la PC (en la nube solo se probó ISNet).
 - [ ] Calibrar encuadre con los marcos reales (rebaje de moldura por tamaño).
 
 ## Programa de PC
