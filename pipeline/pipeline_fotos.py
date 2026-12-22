@@ -174,10 +174,20 @@ def anclajes_mediapipe(rgb: np.ndarray, alpha: np.ndarray, modelo_cara: str) -> 
 
 
 # --------------------------------------------------------- matting y defringe
-def trimapa(alpha0: np.ndarray, h_cara: float) -> np.ndarray:
+def trimapa(alpha0: np.ndarray, h_cara: float, color_fondo: np.ndarray | None = None) -> np.ndarray:
+    """Banda gris para el matting. Lo fino y seguro (borla, cordón, hebras gruesas) es más angosto
+    que la erosión y quedaría todo en la banda, donde el matting lo borra si su color se parece al de
+    la pared. Por eso, donde la red está segura y el color NO se parece al fondo, basta una erosión
+    mínima para darlo por sujeto."""
     r = max(6, int(0.035 * h_cara))
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    fg = cv2.erode((alpha0 > 0.95).astype(np.uint8), k)
+    seguro = (alpha0 > 0.95).astype(np.uint8)
+    fg = cv2.erode(seguro, k)
+    if color_fondo is not None:
+        r2 = max(2, r // 10)
+        fino = cv2.erode(seguro, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r2 + 1, 2 * r2 + 1)))
+        distinto = cv2.erode((color_fondo < 0.15).astype(np.uint8), np.ones((3, 3), np.uint8))
+        fg = fg | (fino & distinto)
     bg_lim = cv2.dilate((alpha0 > 0.05).astype(np.uint8), k)
     t = np.full(alpha0.shape, 0.5, np.float32)
     t[fg == 1] = 1.0
@@ -233,6 +243,109 @@ def mascara_dorada(lab: np.ndarray) -> np.ndarray:
     L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
     return ((L >= 45) & (L <= 92) & (b >= 25) & (a >= -5) & (a <= 22)
             & (b / np.maximum(a, 1) >= 1.6))
+
+
+def quitar_cartel(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
+                  color_fondo: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """El cartel blanco con el nombre suele tocar el costado de la toga: la red lo saca casi
+    entero, pero deja un velo semitransparente pegado al borde. Debajo de los hombros y fuera
+    del ancho de la cara, lo que es papel (claro y sin color) y no es sujeto seguro pasa a fondo."""
+    x, y, w, h = [int(v) for v in anc.cara]
+    lab = a_lab(rgb01)
+    papel = (lab[..., 0] > 65) & (np.hypot(lab[..., 1], lab[..., 2]) < 22) & (alpha < 0.6)
+    papel &= np.abs(np.arange(alpha.shape[1])[None, :] - (x + w / 2)) > 0.9 * w
+    papel[:int(linea_hombros(anc))] = False
+    if color_fondo is not None:
+        papel &= color_fondo < 0.3  # una pared clara no es un cartel
+    cuerpo = (alpha > 0.5).astype(np.uint8)
+    k = max(3, int(0.1 * w)) | 1
+    junto = cv2.dilate(cuerpo, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+    # un cartel es una hoja: grande, maciza, muy clara y lisa. Hebras de cabello o el dibujo de
+    # una pared clara no cumplen eso y no se tocan.
+    n, et, st, _ = cv2.connectedComponentsWithStats(papel.astype(np.uint8), connectivity=8)
+    ok = []
+    for i in range(1, n):
+        bx, by, bw, bh, area = st[i]
+        if area < 0.05 * w * w or bh < 0.15 * w or area < 0.55 * bw * bh:
+            continue
+        c = et[by:by + bh, bx:bx + bw] == i
+        L = lab[by:by + bh, bx:bx + bw, 0][c]
+        if L.mean() < 78 or L.std() > 8:
+            continue
+        if (c & junto[by:by + bh, bx:bx + bw]).sum() < 0.004 * w * w:
+            continue
+        ok.append(i)
+    if not ok:
+        return alpha, rgb01
+    papel = np.isin(et, ok) & junto
+    n, et, st, _ = cv2.connectedComponentsWithStats(papel.astype(np.uint8), connectivity=8)
+    ok = [i for i in range(1, n) if st[i, 4] > 0.002 * w * w]
+    if not ok:
+        return alpha, rgb01
+    papel = np.isin(et, ok)
+    papel = cv2.dilate(papel.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & (alpha < 0.6)
+    out = alpha.copy()
+    out[papel] = 0.0
+    rgb = rgb01.copy()
+    # el cartel tapaba el borde de la toga: se rehace la silueta uniendo el borde de arriba
+    # y el de abajo del cartel, con la misma tela reflejada (solo ropa, nunca el cuerpo)
+    H, W = alpha.shape
+    cx = x + w / 2
+    for i in ok:
+        bx, by, bw, bh = st[i, :4]
+        der = bx + bw / 2 > cx
+        m = max(6, int(0.012 * h))  # margen: el canto del cartel tiene sombra
+        def borde(fila):
+            cols = np.nonzero(out[fila] > 0.5)[0]
+            cols = cols[cols > cx] if der else cols[cols < cx]
+            return None if len(cols) == 0 else (cols.max() if der else cols.min())
+        # filas limpias justo encima y debajo del cartel (con su canto y sombra)
+        fa, fb = max(0, by - 3 * m), min(H - 1, by + bh + 3 * m)
+        ea, eb = borde(fa), borde(fb)
+        if ea is None or eb is None or fb - fa < 3:
+            continue
+        e0, e1 = ea, eb
+        for f in range(fa + 1, fb):
+            lam = (f - fa) / (fb - fa)
+            t = int(round(ea + (eb - ea) * lam))  # borde nuevo: recta entre el de arriba y el de abajo
+            e = borde(f)
+            if e is None or abs(t - e) > 0.3 * w:
+                continue
+            # la franja del borde se interpola entre la fila de arriba y la de abajo, alineada al
+            # borde: conserva la sombra natural del canto de la toga
+            banda = int(0.05 * w) + abs(t - e)
+            k = np.arange(-banda, 1)
+            xa, xb = np.clip(ea + (k if der else -k), 0, W - 1), np.clip(eb + (k if der else -k), 0, W - 1)
+            xn = np.clip(t + (k if der else -k), 0, W - 1)
+            # hacia adentro se funde con la tela que ya estaba (sin costura)
+            g = np.clip((k + banda) / max(1.0, 0.4 * banda), 0, 1)[:, None]
+            g[(t + (k if der else -k)) > e if der else (t + (k if der else -k)) < e] = 1.0
+            rgb[f, xn] = g * ((1 - lam) * rgb[fa, xa] + lam * rgb[fb, xb]) + (1 - g) * rgb[f, xn]
+            out[f, xn] = g[:, 0] * ((1 - lam) * out[fa, xa] + lam * out[fb, xb]) + (1 - g[:, 0]) * out[f, xn]
+            # lo que quedaba entre la franja nueva y el borde viejo (papel) pasa a fondo o a tela
+            if der:
+                out[f, t + 1:] = np.minimum(out[f, t + 1:], (1 - lam) * out[fa, min(W - 1, ea + 1)] + lam * out[fb, min(W - 1, eb + 1)])
+            else:
+                out[f, :max(0, t)] = np.minimum(out[f, :max(0, t)], (1 - lam) * out[fa, max(0, ea - 1)] + lam * out[fb, max(0, eb - 1)])
+        # cantos del cartel que quedaron dentro de la tela (líneas claras): se rellenan con la tela vecina
+        c0 = max(0, int(min(e0, e1) - 0.15 * w)) if der else max(0, int(min(e0, e1) - 0.02 * w))
+        c1 = min(W, int(max(e0, e1) + 0.02 * w)) if der else min(W, int(max(e0, e1) + 0.15 * w))
+        r0, r1 = max(0, fa - m), min(H, fb + m)
+        # rendijas finas sin alfa dentro de la tela (el canto del cartel): se cierran
+        o_sub = out[r0:r1, c0:c1]
+        cerrado = cv2.morphologyEx(o_sub, cv2.MORPH_CLOSE, np.ones((11, 1), np.uint8))
+        rendija = (cerrado - o_sub) > 0.3
+        out[r0:r1, c0:c1] = np.maximum(o_sub, cerrado)
+        sub = rgb[r0:r1, c0:c1]
+        lab_s = a_lab(sub)
+        dentro = out[r0:r1, c0:c1] > 0.5
+        L_tela = float(np.median(lab_s[..., 0][dentro])) if dentro.any() else 50.0
+        claro = ((lab_s[..., 0] > L_tela + 12) & (np.hypot(lab_s[..., 1], lab_s[..., 2]) < 45) & dentro) | rendija
+        if claro.any():
+            claro = cv2.dilate(claro.astype(np.uint8), np.ones((5, 5), np.uint8))
+            u8 = (sub * 255).astype(np.uint8)
+            rgb[r0:r1, c0:c1] = cv2.inpaint(u8, claro, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
+    return out, rgb
 
 
 def solo_el_alumno(alpha: np.ndarray, anc: Anclajes) -> np.ndarray:
@@ -326,13 +439,14 @@ def limpiar_huecos_fondo(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
 
 
 def rescatar_borla(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
-                   parecido_fondo: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+                   parecido_fondo: np.ndarray | None = None,
+                   alpha_red: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Eleva alfa en los hilos dorados conectados al birrete. Devuelve (alpha, máscara).
     Excluye lo que se parece al fondo: una pared ocre o madera también cumple la regla del dorado."""
     h, w = alpha.shape
     x, y, wc, hc = anc.cara
     roi = np.zeros_like(alpha, bool)
-    x0, x1 = int(max(0, x + wc / 2 - 1.1 * wc)), int(min(w, x + wc / 2 + 1.1 * wc))
+    x0, x1 = int(max(0, x + wc / 2 - 1.5 * wc)), int(min(w, x + wc / 2 + 1.5 * wc))  # la borla cuelga del ala
     y0, y1 = int(max(0, y - 1.6 * hc)), int(min(h, anc.y_chin))
     roi[y0:y1, x0:x1] = True
     g = mascara_dorada(a_lab(rgb01)) & roi
@@ -341,7 +455,8 @@ def rescatar_borla(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
     g = cv2.morphologyEx(g.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     # conservar solo componentes que tocan la silueta opaca (birrete)
     n, etiquetas = cv2.connectedComponents(g, connectivity=8)
-    opaco = cv2.dilate((alpha > 0.9).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    base = alpha if alpha_red is None else np.maximum(alpha, alpha_red)  # lo que la red vio seguro
+    opaco = cv2.dilate((base > 0.9).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     validas = np.zeros(n, bool)
     validas[np.unique(etiquetas[opaco & (g > 0)])] = True
     validas[0] = False
@@ -416,8 +531,33 @@ def birrete_solido(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes) -> tuple
     return out, mask
 
 
+def ajustar_gamut(L: np.ndarray, a: np.ndarray, b: np.ndarray, peso: np.ndarray, pasos: int = 7):
+    """Baja la croma (mismo tono y luz) lo justo para que el color exista en sRGB. Si no, al pasar a
+    RGB se recorta un canal y el tono se corre: el azul intenso se vuelve morado."""
+    sel = peso > 0.05
+    if not sel.any():
+        return L, a, b
+    Ls, as_, bs = L[sel], a[sel], b[sel]
+    def dentro(k):
+        rgb = cv2.cvtColor(np.dstack([Ls, as_ * k, bs * k]).astype(np.float32)[None, ...].reshape(1, -1, 3),
+                           cv2.COLOR_Lab2RGB).reshape(-1, 3)
+        return ((rgb >= -0.002) & (rgb <= 1.002)).all(1)
+    lo, hi = np.zeros(len(Ls), np.float32), np.ones(len(Ls), np.float32)
+    ok = dentro(hi)
+    lo[ok] = 1.0
+    for _ in range(pasos):
+        mid = (lo + hi) / 2
+        bien = dentro(mid)
+        lo = np.where(bien, mid, lo)
+        hi = np.where(bien, hi, mid)
+    k = np.ones_like(L)
+    k[sel] = 1 + (lo - 1) * peso[sel]
+    return L, a * k, b * k
+
+
 def uniforme_limpio(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
-                    azul_obj=(None, 78.0), dorado_obj=(78.0, 74.0), plancha: float = 0.85) -> np.ndarray:
+                    azul_obj=(None, 78.0), dorado_obj=(78.0, 74.0), plancha: float = 0.85,
+                    azul_tono: float = 294.0) -> np.ndarray:
     """Toga y estola como recién planchadas, sin tocar piel ni cabello.
     1) Color: lleva el croma del azul y la luminosidad/croma del dorado a un objetivo fijo
        (la cámara los apaga y el azul se ve morado). Ganancia medida en cada foto.
@@ -449,6 +589,17 @@ def uniforme_limpio(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
         a, b = a * f, b * f
         if L_obj is not None:
             L = L + wm * float(np.clip(L_obj - np.median(L[sel]), 0, 12))
+    # tono: con cierta luz o balance de blancos la cámara corre el azul hacia el morado, y avivarlo
+    # lo empeora. Se lleva el tono de la tela azul hacia el azul rey real (hasta 25°).
+    hue = np.degrees(np.arctan2(b, a)) % 360
+    C = np.hypot(a, b)
+    dh = (hue - azul_tono + 180) % 360 - 180
+    sel = w_azul > 0.8
+    # solo si la tela es azul con tinte morado; una toga morada de verdad (tono lejos) no se toca
+    if sel.sum() > 2000 and abs(float(np.median(dh[sel]))) <= 22:
+        hue = hue - w_azul * np.clip(dh, -10, 25) * 0.9
+    a, b = C * np.cos(np.radians(hue)), C * np.sin(np.radians(hue))
+    L, a, b = ajustar_gamut(L, a, b, np.maximum(w_azul, w_oro))
     C = np.hypot(a, b) + 1e-6
 
     # 2) arrugas, a 1/4 de resolución para la base y los pliegues
@@ -508,6 +659,35 @@ def corregir_color(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
 
 
 # ----------------------------------------------------------------- geometría
+def mover_anclajes(anc: Anclajes, dx: float, dy: float) -> Anclajes:
+    """Los mismos anclajes en una imagen recortada que empieza en (dx, dy)."""
+    x, y, w, h = anc.cara
+    hom = None
+    if anc.hombros:
+        hom = (anc.hombros[0] - dx, anc.hombros[1] - dy, anc.hombros[2] - dx, anc.hombros[3] - dy)
+    nuevo = Anclajes(anc.y_top - dy, anc.y_chin - dy, anc.y_bot - dy, anc.x_c - dx, anc.theta_deg,
+                     (x - dx, y - dy, w, h), hom, anc.fuente)
+    if hasattr(anc, "parpadeo"):
+        nuevo.parpadeo = anc.parpadeo
+    return nuevo
+
+
+def recortar_al_cuadro(rgb01: np.ndarray, alpha0: np.ndarray, anc: Anclajes, nombre: str, dpi: int):
+    """Recorta la toma al rectángulo que cubre el cuadro final, con margen para el enderezado y los
+    filtros. Devuelve (rgb, alfa, anclajes movidos, (x0, y0))."""
+    h, w = alpha0.shape
+    enc = calcular_encuadre(anc, nombre, h, dpi)
+    x0, y0 = -enc.tx / enc.s, -enc.ty / enc.s
+    x1, y1 = (enc.W - enc.tx) / enc.s, (enc.H - enc.ty) / enc.s
+    m = 0.12 * max(x1 - x0, y1 - y0)
+    X0, Y0 = int(max(0, x0 - m)), int(max(0, y0 - m))
+    X1, Y1 = int(min(w, x1 + m)), int(min(h, y1 + m))
+    if (X1 - X0) * (Y1 - Y0) > 0.85 * w * h:
+        return rgb01, alpha0, anc, (0, 0)
+    return (np.ascontiguousarray(rgb01[Y0:Y1, X0:X1]), np.ascontiguousarray(alpha0[Y0:Y1, X0:X1]),
+            mover_anclajes(anc, X0, Y0), (X0, Y0))
+
+
 @dataclass
 class Encuadre:
     W: int
@@ -672,12 +852,17 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
         print(f"aviso: anclajes por silueta ({e})")
         anc = anclajes_desde_alpha(alpha0)
 
+    # solo se trabaja la parte de la toma que entra en el cuadro (con margen): la cámara da 24 MP y
+    # el cuadro usa menos de la mitad. El color y la limpieza van ~2x más rápido, el resultado es igual.
+    alto_original = rgb01.shape[0]
+    rgb01, alpha0, anc, (ox, oy) = recortar_al_cuadro(rgb01, alpha0, anc, producto, dpi)
+
     # 1) fondo atrapado entre mechones: lo que se parece a la pared deja de ser "seguro sujeto"
     alpha0 = solo_el_alumno(alpha0, anc)  # fuera la mano y el cartel con el nombre
     alpha0 = rellenar_huecos_toga(alpha0, anc)
     alpha, parecido, color_fondo = limpiar_huecos_fondo(rgb01, alpha0, anc)
     if refinar:
-        tri = trimapa(alpha0, anc.cara[3])
+        tri = trimapa(alpha0, anc.cara[3], color_fondo)
         libre = (mascara_piel_protegida(tri.shape, anc) == 0) & (alpha0 > 0.05)
         tri[libre & (parecido > 0.3)] = 0.5   # hebra o hueco: lo decide el matting
         tri[libre & (parecido > 0.85)] = 0.0  # pared clara entre mechones: fondo seguro
@@ -685,7 +870,10 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
         alpha = refinar_alpha(rgb01, alpha0, tri)
     if limpiar_uniforme:
         alpha, birrete = birrete_solido(rgb01, alpha, anc)
-    alpha, borla = rescatar_borla(rgb01, alpha, anc, color_fondo)
+    alpha, borla = rescatar_borla(rgb01, alpha, anc, color_fondo, alpha0)
+    if limpiar_uniforme:
+        a_sin, rgb01 = quitar_cartel(rgb01, alpha, anc, color_fondo)
+        alpha = np.where(borla, alpha, a_sin)
     F = estimar_primer_plano(rgb01, alpha)
     F[borla] = rgb01[borla]  # el dorado ya es el color real
     if limpiar_uniforme:
@@ -694,7 +882,7 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
     F = corregir_color(F, alpha, anc)
     if limpiar_uniforme:
         F = uniforme_limpio(F, alpha, anc)
-    enc = calcular_encuadre(anc, producto, rgb01.shape[0], dpi)
+    enc = calcular_encuadre(anc, producto, alto_original - oy, dpi)
     cx, cy = anc.cara[0] + anc.cara[2] / 2, anc.cara[1] + anc.cara[3] / 2
     lienzo = renderizar(np.dstack([F, alpha]), enc, (cx, cy))
     a = lienzo[..., 3:4]
