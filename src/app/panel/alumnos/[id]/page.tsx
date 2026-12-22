@@ -147,7 +147,7 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
       {veDinero && (
         <div className="kpis ficha-kpis">
           <div className="kpi"><div className="top">Compró</div><div className="val">{S(total)}</div><div className="sub">{vigentes.length} {vigentes.length === 1 ? "pedido" : "pedidos"}</div></div>
-          <div className="kpi"><div className="top">Pagó</div><div className="val">{S(pagado)}</div><div className="sub">{(pagosData ?? []).filter((p) => p.estado === "confirmado").length} pagos</div></div>
+          <div className="kpi"><div className="top">Pagó</div><div className="val">{S(pagado)}</div><div className="sub">{(() => { const n = (pagosData ?? []).filter((p) => p.estado === "confirmado").length; return n === 1 ? "1 pago" : `${n} pagos`; })()}</div></div>
           <div className={`kpi${debe > 0 ? " alert" : ""}`}><div className="top">Debe</div><div className={`val${debe > 0 ? " neg" : ""}`}>{S(debe)}</div><div className="sub">{debe > 0 ? "saldo pendiente" : vigentes.length ? "todo pagado" : "sin pedidos"}</div></div>
         </div>
       )}

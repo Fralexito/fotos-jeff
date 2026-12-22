@@ -1535,3 +1535,56 @@ a.simple-item:active, .simple-check:active, .simple-fila summary:active, .mas-gr
 .simple-numeros:has(> :nth-child(3):last-child) b { font-size: 26px; white-space: nowrap; overflow-wrap: normal; }
 .simple-numeros:has(> :nth-child(3):last-child) > * { padding: 20px 20px; }
 @media (max-width: 640px) { .simple-numeros:has(> :nth-child(3):last-child) b { font-size: 26px; } }
+
+/* ================================================================ Pulido general (dic. 2026)
+   Tablas que en celular se leen como tarjetas, filas de cobro sin nombres cortados y detalles de cuadre. */
+.only-sm { display: none; }
+@media (max-width: 900px) {
+  .only-sm { display: inline; }
+  .app[data-vista="sencilla"] .switch .only-sm { display: none; }
+}
+
+@media (max-width: 640px) {
+  /* Tabla → tarjetas: cada fila es un bloque; la primera celda manda y el resto va debajo. */
+  .table-wrap:has(> table.table) { overflow: visible; }
+  table.table, table.table tbody { display: block; width: 100%; }
+  table.table thead { display: none; }
+  table.table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  table.table tbody:last-child tr:last-child { border-bottom: 0; }
+  table.table td { display: block; padding: 0; border: 0; min-width: 0 !important; background: none !important; }
+  table.table td:first-child { flex: 1 1 100%; }
+  table.table td:empty { display: none; }
+  table.table td.num { margin-left: auto; text-align: right; }
+  table.table td[data-label] { flex: 1 1 calc(33% - 14px); margin-left: 0; text-align: left; font-size: 15px; }
+  table.table td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  table.table tr:hover td { background: none; }
+  table.table tr.subgrupo { padding: 8px 16px; background: color-mix(in oklab, var(--n, var(--brand)) 8%, var(--surface)); }
+  table.table td .inline-form { flex-wrap: wrap; }
+  table.table td:has(.inline-form) { flex: 1 1 100%; }
+  table.table td:has(.inline-form) .inline-form { display: flex; gap: 8px; }
+  table.table td:has(.inline-form) .input { flex: 1 1 80px; width: auto !important; }
+  table.table td:has(.stock) { flex: 1 1 100%; }
+
+  /* Filas de colegio/campaña: la etiqueta de estado se queda a la derecha. */
+  a.item { row-gap: 6px; }
+  a.item .end { margin-left: auto; }
+
+  /* Resumen del día: tres números más compactos. */
+  .abuelo-tres { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .abuelo-tres > :first-child:nth-last-child(3) { grid-column: 1 / -1; }
+  .abuelo-dato { padding: 16px 16px 14px; border-radius: 18px; }
+  .abuelo-dato > svg { width: 24px; height: 24px; margin-bottom: 2px; }
+  .abuelo-dato b { font-size: 30px; }
+  .abuelo-dato small { font-size: 13px; }
+}
+
+/* Cobrar (vista sencilla): nombre completo a la izquierda; monto y botón apilados a la derecha. */
+@media (max-width: 720px) {
+  .simple-fila summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "av quien debe" "av quien cobrar"; gap: 6px 12px; align-items: center; }
+  .simple-fila summary > .simple-av { grid-area: av; }
+  .simple-fila summary > .quien { grid-area: quien; }
+  .simple-fila summary > .debe { grid-area: debe; justify-self: end; }
+  .simple-fila summary > .cobrar { grid-area: cobrar; justify-self: end; }
+  .simple-fila .quien b { white-space: normal; overflow: visible; line-height: 1.2; }
+}
+@media (max-width: 640px) { table.table td.avance { flex-basis: 100%; } }

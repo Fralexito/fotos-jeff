@@ -17,7 +17,7 @@ export type Fila = { key: string; titulo: string; sub?: string; valor?: string; 
 
 // Círculo de color con iniciales: el mismo nombre siempre da el mismo color.
 export function SimpleAvatar({ nombre }: { nombre: string }) {
-  const limpio = nombre.replace(/^(I\.?E\.?|Colegio|IEP|I\.E\.P\.)\s+/i, "").replace(/[,.]/g, " ");
+  const limpio = nombre.replace(/^(I\.?E\.?P?\.?|Colegio)\s+/i, "").replace(/^N\.?\s*[°º]\s*\d+\s*/i, "").replace(/[,.]/g, " ");
   const partes = limpio.split(/\s+/).filter(Boolean);
   const ini = ((partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "")).toUpperCase();
   let h = 0;
