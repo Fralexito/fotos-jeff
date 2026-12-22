@@ -3,6 +3,7 @@ import {
   motion, AnimatePresence, MotionConfig, useScroll, useSpring, useTransform, useMotionValueEvent, useReducedMotion,
 } from 'motion/react'
 import Lenis from 'lenis'
+import { rpc, fotosDelPedido, guardarSolicitud, catalogoReal, normCodigo } from './api.js'
 
 /* ---------- datos (precios e historia son de ejemplo) ---------- */
 const WA = '51901009717'
@@ -56,6 +57,18 @@ const ITEMS = [
   { id: 'abue', c: 'extra', t: 'Cuadro para los abuelos', d: 'Copia extra 15 × 21 para regalar.', p: 30, art: 'dark' },
   { id: 'digital', c: 'extra', t: 'Copia digital HD', d: 'Tu foto editada, lista en el celular.', p: 15, art: 'phone' },
 ]
+// Catálogo: si el panel tiene productos reales activos, la web usa esos; si no, esta lista referencial.
+let CAT = ITEMS
+let CAT_REAL = false
+const ARTE = { promo: 'frame', grad: 'grad', carnet: 'sheet', extra: 'dark' }
+const CATK = { promocion: 'promo', graduacion: 'grad', carnet: 'carnet', otro: 'extra' }
+const usarCatalogo = prods => {
+  CAT = prods.map(x => {
+    const c = CATK[x.categoria] || 'extra'
+    return { id: 'r-' + x.codigo, c, lv: c === 'promo' ? (x.nivel || 'secundaria') : undefined, t: x.nombre, d: x.descripcion || '', p: Number(x.precio), art: x.es_combo ? 'group' : ARTE[c] }
+  })
+  CAT_REAL = true
+}
 const PACKS = [
   { n: 'Esencial', p: 45, d: 'Lo básico para la promoción.', f: ['1 cuadro 15 × 21 con marco', 'Foto grupal impresa', 'Edición y retoque'] },
   { n: 'Recuerdo', p: 75, d: 'El que más piden las familias.', f: ['1 cuadro 20 × 30 con vidrio', 'Foto grupal 30 × 40', 'Copia digital HD', 'Edición y retoque'], pop: true },
@@ -138,7 +151,7 @@ const Rise = ({ children, d = 0, y = 24, as = 'div', ...rest }) => {
   return <C initial={{ opacity: 0, y }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-6% 0px' }}
     transition={{ duration: 0.8, delay: d, ease: EASE }} {...rest}>{children}</C>
 }
-const PriceNote = () => (
+const PriceNote = () => CAT_REAL ? null : (
   <div className="pnote" role="note"><b>Precios referenciales.</b> Estamos actualizando la lista: te confirmamos el precio final por WhatsApp antes de cualquier pago.</div>
 )
 const fill = (v, min, max) => ({ '--p': ((v - min) / (max - min)) * 100 + '%' })
@@ -292,7 +305,7 @@ function QuickQuote({ mode, setMode, picked, sede, setSede }) {
   const [st, setSt] = useState('')
   const ind = mode === 'ind'
   const set = k => e => setF({ ...f, [k]: e.target.value })
-  const names = ITEMS.filter(i => picked.has(i.id)).map(i => i.t)
+  const names = CAT.filter(i => picked.has(i.id)).map(i => i.t)
   const submit = e => {
     e.preventDefault()
     if (!f.n.trim() || !f.c.trim()) { setSt('err'); return }
@@ -302,6 +315,7 @@ function QuickQuote({ mode, setMode, picked, sede, setSede }) {
     if (names.length) m += ` Me interesa: ${names.join(', ')}.`
     if (f.w) m += ` Mi WhatsApp: ${f.w}.`
     window.open(`https://wa.me/${SEDES[sede].wa}?text=${encodeURIComponent(m)}`, '_blank', 'noopener')
+    guardarSolicitud({ p_tipo: ind ? 'padre' : 'colegio', p_nombre: f.n.trim(), p_telefono: f.w, p_sede: sede, p_colegio: f.c.trim(), p_alumnos: parseInt(f.a) || null, p_servicio: ind ? f.q : 'Promoción', p_detalle: m })
     setSt('ok')
   }
   return (
@@ -370,13 +384,13 @@ function Home({ mode, setMode, setLevel, picked, sede, setSede }) {
           <div className="sec-t"><Words text="Cuadros de promoción por nivel" /><Link to="catalogo" className="textlink">Ver todo el catálogo <span className="circ xs"><Arrow /></span></Link></div>
           <div className="levels">
             {LEVELS.map(([k, l, d, c], i) => {
-              const from = Math.min(...ITEMS.filter(x => x.lv === k && x.t.startsWith('Cuadro')).map(x => x.p))
+              const ps = CAT.filter(x => x.lv === k && (CAT_REAL || x.t.startsWith('Cuadro'))).map(x => x.p), from = ps.length ? Math.min(...ps) : null
               const look = LOOKS[[0, 2, 1, 3][i]]
               return (
                 <motion.a key={k} href="#/catalogo" className={`lvcard tile ${c}`} onClick={e => { e.preventDefault(); setLevel(k); go('catalogo') }}
                   initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} whileHover={{ y: -5 }} transition={{ duration: 0.6, delay: i * 0.07, ease: EASE }}>
                   <div className="lvart"><MiniFrame cls={i > 1 ? 'gold' : ''} look={look} grad={i > 1} /></div>
-                  <div className="lvtxt"><h3>{l}</h3><p>{d}</p><span className="from">Cuadros desde <b>S/{from}</b><span className="circ sm"><Arrow /></span></span></div>
+                  <div className="lvtxt"><h3>{l}</h3><p>{d}</p><span className="from">{from != null ? <>Cuadros desde <b>S/{from}</b></> : 'Ver cuadros'}<span className="circ sm"><Arrow /></span></span></div>
                 </motion.a>
               )
             })}
@@ -459,8 +473,8 @@ function Card({ it, on, toggle }) {
 
 function Catalog({ picked, toggle, level, setLevel }) {
   const [cat, setCat] = useState(level !== 'all' ? 'promo' : 'all')
-  const cats = cat === 'all' ? CATS : CATS.filter(([k]) => k === cat)
-  const lvls = level === 'all' ? LEVELS : LEVELS.filter(([k]) => k === level)
+  const cats = (cat === 'all' ? CATS : CATS.filter(([k]) => k === cat)).filter(([k]) => CAT.some(i => i.c === k))
+  const lvls = (level === 'all' ? LEVELS : LEVELS.filter(([k]) => k === level)).filter(([k]) => CAT.some(i => i.lv === k))
   const grid = list => (
     <div className="grid">
       {list.map((it, n) => <Rise key={it.id} d={n * 0.05} style={{ display: 'flex' }}><Card it={it} on={picked.has(it.id)} toggle={toggle} /></Rise>)}
@@ -498,10 +512,10 @@ function Catalog({ picked, toggle, level, setLevel }) {
                 ? <div className="lvwrap">{lvls.map(([lk, ll, ld, lc]) => (
                   <div className="lvsub" key={lk}>
                     <div className="lvsubh"><span className={`lvdot ${lc}`} /><h3>{ll}</h3><p>{ld}</p></div>
-                    {grid(ITEMS.filter(i => i.lv === lk))}
+                    {grid(CAT.filter(i => i.lv === lk))}
                   </div>
                 ))}</div>
-                : grid(ITEMS.filter(i => i.c === k))}
+                : grid(CAT.filter(i => i.c === k))}
             </div>
           ))}
         </motion.div>
@@ -692,7 +706,7 @@ function About() {
 const IND_ITEMS = ['Cuadro de promoción', 'Cuadro de graduación', 'Copia extra para los abuelos', 'Fotos carnet', 'Copia digital', 'Otro']
 function Contact({ form, setForm, picked, plan, mode, setMode, sede, setSede }) {
   const [state, setState] = useState('')
-  const names = ITEMS.filter(i => picked.has(i.id)).map(i => i.t)
+  const names = CAT.filter(i => picked.has(i.id)).map(i => i.t)
   const set = k => e => setForm({ ...form, [k]: e.target.value })
   const ind = mode === 'ind'
   const submit = e => {
@@ -712,6 +726,7 @@ function Contact({ form, setForm, picked, plan, mode, setMode, sede, setSede }) 
     if (names.length) m += ` Me interesa: ${names.join(', ')}.`
     if (form.w) m += ` Mi WhatsApp: ${form.w}.`
     window.open(`https://wa.me/${SEDES[sede].wa}?text=${encodeURIComponent(m)}`, '_blank', 'noopener')
+    guardarSolicitud({ p_tipo: ind ? 'padre' : 'colegio', p_nombre: form.n.trim(), p_telefono: form.w, p_sede: sede, p_colegio: form.c.trim() || null, p_alumnos: parseInt(form.a) || null, p_servicio: ind ? form.q : form.s, p_fecha: !ind && form.d ? form.d : null, p_detalle: m })
     setState('ok')
   }
   return (
@@ -796,16 +811,35 @@ const Tools = () => (
   </div>
 )
 
+const PASO = { pendiente: 1, procesado: 2, en_impresion: 2, entregado: 4 }
+const fFecha = d => { if (!d) return null; const x = new Date(d + (d.length === 10 ? 'T12:00:00' : '')); return `${x.getDate()} de ${MESES[x.getMonth()]}` }
+const deReal = d => ({
+  real: true,
+  item: d.items.map(i => i.nombre + (i.cantidad > 1 ? ` × ${i.cantidad}` : '')).join(', ') || 'Tu pedido',
+  al: d.alumno, col: [d.colegio, d.grado].filter(Boolean).join(' · '), sede: SEDES[d.sede] ? d.sede : 'nauta',
+  e: PASO[d.estado] ?? 1,
+  fecha: d.entregado_en ? 'entregado' : fFecha(d.fecha_entrega) || 'te avisamos por WhatsApp',
+  saldo: Math.max(0, Number(d.total) - Number(d.pagado)), fotos: d.fotos,
+})
+let ultimoCodigo = ''
+const MSG_ERR = { muchos: 'Hiciste muchos intentos seguidos. Espera unos minutos y vuelve a probar.', red: 'No pudimos conectarnos. Revisa tu internet o consúltanos por WhatsApp.', error: 'No pudimos conectarnos. Consúltanos por WhatsApp.' }
+
 function Order({ sede }) {
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(ultimoCodigo)
   const [res, setRes] = useState(null)
-  const find = e => {
+  const [busy, setBusy] = useState(false)
+  const find = async e => {
     e.preventDefault()
-    const c = code.trim().toUpperCase().replace(/\s+/g, '').replace(/^FJ(?=\d)/, 'FJ-')
-    if (!c) return
-    setRes({ c, p: DEMO_PEDIDOS[c] })
+    const c = normCodigo(code)
+    if (!c || busy) return
+    setBusy(true)
+    const r = await rpc('web_pedido', { p_codigo: c })
+    setBusy(false)
+    if (!r.ok) { setRes({ c, fallo: r.motivo }); return }
+    if (r.data) ultimoCodigo = c
+    setRes({ c, p: r.data ? deReal(r.data) : null })
   }
-  const demo = () => { setCode('FJ-0001'); setRes({ c: 'FJ-0001', p: DEMO_PEDIDOS['FJ-0001'] }) }
+  const demo = () => setRes({ c: 'FJ-0001', p: DEMO_PEDIDOS['FJ-0001'] })
   const p = res?.p
   return (
     <div className="page">
@@ -814,37 +848,38 @@ function Order({ sede }) {
         <div className="wrap tool-grid">
           <Rise as="form" className="form" onSubmit={find}>
             <h3>Buscar mi pedido</h3>
-            <p className="hint">El código está en tu boleta o en el WhatsApp que te mandamos.</p>
-            <div className="f"><label htmlFor="oc">Código del pedido</label><input id="oc" placeholder="Ej. FJ-0001" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" /></div>
-            <button className="pill" type="submit">Ver mi pedido</button>
-            <p className="soon">El seguimiento en línea se está activando por sedes. Si tu código aún no aparece, te respondemos por WhatsApp. <button type="button" className="lnk" onClick={demo}>Ver un ejemplo</button></p>
+            <p className="hint">El código está en tu boleta. Tiene esta forma: FJ-XXXX-XXXX.</p>
+            <div className="f"><label htmlFor="oc">Código del pedido</label><input id="oc" placeholder="FJ-XXXX-XXXX" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" spellCheck="false" /></div>
+            <button className="pill" type="submit" disabled={busy}>{busy ? 'Buscando…' : 'Ver mi pedido'}</button>
+            <p className="soon">Tu código es privado: solo muestra tu pedido. <button type="button" className="lnk" onClick={demo}>Ver un ejemplo</button></p>
           </Rise>
           <AnimatePresence mode="wait">
             {!res ? (
               <motion.div key="e" className="tcard empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                 <div className="tl">{ESTADOS.map(([t], i) => <div key={t} className="st"><i>{i + 1}</i><b>{t}</b></div>)}</div>
-                <p className="muted">Así se ve el avance de tu pedido, paso por paso.</p>
+                <p className="muted">Así verás el avance de tu pedido, paso por paso.</p>
               </motion.div>
             ) : p ? (
               <motion.div key={res.c} className="tcard" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <div className="thead"><div><span className="k"><span className="demo">Ejemplo</span> Pedido {res.c}</span><b>{p.item}</b><small>{p.al} · {p.col} · Sede {SEDES[p.sede].n}</small></div>
+                <div className="thead"><div><span className="k">{!p.real && <span className="demo">Ejemplo</span>} Pedido {res.c}</span><b>{p.item}</b><small>{p.al} · {p.col} · Sede {SEDES[p.sede].n}</small></div>
                   <span className={`badge2 ${p.e >= 3 ? 'ok' : ''}`}>{ESTADOS[p.e][0]}</span></div>
                 <div className="tl">{ESTADOS.map(([t, d], i) => (
-                  <motion.div key={t} className={`st ${i < p.e ? 'done' : i === p.e ? 'now' : ''}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.08 }}>
-                    <i>{i < p.e ? '✓' : i + 1}</i><div><b>{t}</b>{i === p.e && <small>{d}</small>}</div>
+                  <motion.div key={t} className={`st ${i < p.e || p.e === 4 ? 'done' : i === p.e ? 'now' : ''}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.08 }}>
+                    <i>{i < p.e || p.e === 4 ? '✓' : i + 1}</i><div><b>{t}</b>{i === p.e && <small>{d}</small>}</div>
                   </motion.div>
                 ))}</div>
                 <div className="tfoot">
                   <span>Entrega: <b>{p.fecha}</b></span>
                   <span>Saldo: <b>{p.saldo ? 'S/' + p.saldo : 'Pagado'}</b></span>
                 </div>
+                {p.real && p.fotos > 0 && <a className="pill" href="#/fotos" onClick={e => { e.preventDefault(); go('fotos') }}>Elegir mi foto ({p.fotos})</a>}
                 <a className="pill lt" href={waTo(p.sede, `Hola, consulto por mi pedido ${res.c} (${p.al}).`)} target="_blank" rel="noopener">Preguntar por WhatsApp</a>
               </motion.div>
             ) : (
               <motion.div key={'n' + res.c} className="tcard" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                 <span className="k">Código {res.c}</span>
-                <b className="big2">Aún no lo vemos aquí</b>
-                <p className="muted">Puede que tu pedido todavía no esté cargado. Escríbenos y te decimos cómo va.</p>
+                <b className="big2">{res.fallo ? 'No pudimos buscarlo ahora' : 'No encontramos ese código'}</b>
+                <p className="muted">{res.fallo ? MSG_ERR[res.fallo] : 'Revisa que esté igual que en tu boleta. Si tu pedido es reciente, puede que aún no esté cargado: escríbenos y te decimos cómo va.'}</p>
                 <a className="pill" href={waTo(sede, `Hola, consulto por mi pedido ${res.c}.`)} target="_blank" rel="noopener">Consultar por WhatsApp</a>
               </motion.div>
             )}
@@ -856,68 +891,83 @@ function Order({ sede }) {
 }
 
 function Gallery({ sede }) {
-  const [code, setCode] = useState('')
-  const [al, setAl] = useState('')
-  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState(ultimoCodigo)
+  const [fotos, setFotos] = useState(null) // null = sin abrir; 'demo' = ejemplo; [] = lista real
   const [sel, setSel] = useState(-1)
   const [size, setSize] = useState('20x30')
   const [marco, setMarco] = useState('Madera')
-  const [err, setErr] = useState('')
-  const [miss, setMiss] = useState(false)
-  const enter = e => {
+  const [msg, setMsg] = useState(null) // { t: 'err'|'ok', x: texto, wa?: mensaje }
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const demo = fotos === 'demo'
+  const enter = async e => {
     e.preventDefault()
-    if (!code.trim() || !al.trim()) { setErr('Escribe el código del salón y el nombre del alumno.'); return }
-    setErr('')
-    if (code.trim().toUpperCase() !== 'DEMO') { setMiss(true); return }
-    setMiss(false); setOpen(true); setSel(-1)
+    const c = normCodigo(code)
+    if (!c) { setMsg({ t: 'err', x: 'Escribe el código de tu boleta.' }); return }
+    setBusy(true); setMsg(null)
+    const r = await fotosDelPedido(c)
+    setBusy(false)
+    if (!r.ok) { setMsg({ t: 'err', x: MSG_ERR[r.motivo], wa: `Hola, quiero ver las fotos para elegir. Código: ${c}.` }); return }
+    if (r.data === null) { setMsg({ t: 'err', x: 'No encontramos ese código. Revisa que esté igual que en tu boleta.' }); return }
+    if (!r.data.length) { setMsg({ t: 'ok', x: 'Tus fotos todavía se están editando. Te avisamos por WhatsApp cuando estén listas para elegir.' }); return }
+    ultimoCodigo = c; setFotos(r.data); setSel(-1); setSent(false)
   }
-  const demo = () => { setCode('DEMO'); setAl('Ejemplo'); setErr(''); setMiss(false); setOpen(true); setSel(-1) }
+  const elegir = async () => {
+    if (demo || sel < 0 || busy) return
+    setBusy(true)
+    const r = await rpc('web_elegir_foto', { p_codigo: normCodigo(code), p_foto: fotos[sel].id, p_tamano: size, p_marco: marco })
+    setBusy(false)
+    if (r.ok && r.data) setSent(true)
+    else setMsg({ t: 'err', x: 'No pudimos guardar tu elección. Mándala por WhatsApp.', wa: `Hola, elegí la foto ${sel + 1}, tamaño ${size.replace('x', ' × ')}, marco ${marco.toLowerCase()}. Código: ${normCodigo(code)}.` })
+  }
+  const lista = demo ? [0, 1, 2, 3, 4, 5] : fotos || []
   return (
     <div className="page">
-      <div className="wrap"><PageHead n="07" crumb="Elige tu foto" title="Elige tu foto" lead="Después de la sesión te damos un código. Con él ves las fotos de tu hijo y escoges la que va al cuadro." /></div>
+      <div className="wrap"><PageHead n="07" crumb="Elige tu foto" title="Elige tu foto" lead="Con el código de tu boleta ves las fotos de tu hijo y escoges la que va al cuadro." /></div>
       <section style={{ paddingTop: 8 }}>
         <div className="wrap">
-          {!open ? (
+          {!fotos ? (
             <div className="tool-grid">
               <Rise as="form" className="form" onSubmit={enter} noValidate>
                 <h3>Entrar a mis fotos</h3>
-                <p className="hint">Solo con el código que te damos. Las fotos de cada alumno son privadas.</p>
-                <div className="fg">
-                  <div className="f"><label htmlFor="gc">Código del salón</label><input id="gc" placeholder="Ej. DEMO" value={code} onChange={e => setCode(e.target.value)} /></div>
-                  <div className="f"><label htmlFor="ga">Nombre del alumno(a)</label><input id="ga" placeholder="Ej. Lucía Pérez" value={al} onChange={e => setAl(e.target.value)} /></div>
-                </div>
-                <button className="pill" type="submit">Ver mis fotos</button>
-                {err ? <p className="err" style={{ marginTop: 12 }}>{err}</p> : miss ? (
-                  <div className="ok" style={{ marginTop: 12 }}>Las fotos de ese salón aún no están en línea. Te las mandamos por WhatsApp para que elijas. <a className="lnk" href={waTo(sede, `Hola, quiero ver las fotos para elegir. Salón: ${code.trim().toUpperCase()}. Alumno(a): ${al.trim()}.`)} target="_blank" rel="noopener">Pedirlas por WhatsApp →</a></div>
-                ) : <p className="soon">Las galerías en línea se están activando por colegio. <button type="button" className="lnk" onClick={demo}>Ver un ejemplo</button></p>}
+                <p className="hint">Las fotos de cada alumno son privadas: solo se ven con su código.</p>
+                <div className="f"><label htmlFor="gc">Código del pedido</label><input id="gc" placeholder="FJ-XXXX-XXXX" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" autoComplete="off" spellCheck="false" /></div>
+                <button className="pill" type="submit" disabled={busy}>{busy ? 'Buscando…' : 'Ver mis fotos'}</button>
+                {msg ? <div className={msg.t} style={{ marginTop: 12 }}>{msg.x}{msg.wa && <a className="lnk" href={waTo(sede, msg.wa)} target="_blank" rel="noopener">Escribir por WhatsApp →</a>}</div>
+                  : <p className="soon">¿Aún no tienes código? Te lo damos al hacer tu pedido. <button type="button" className="lnk" onClick={() => { setFotos('demo'); setSel(-1) }}>Ver un ejemplo</button></p>}
               </Rise>
               <Rise d={0.1} className="tcard">
                 <span className="k">Cómo funciona</span>
                 <ol className="howto">
-                  <li><b>Te damos un código</b> el día de la sesión.</li>
-                  <li><b>Miras las fotos</b> editadas de tu hijo, con marca de agua.</li>
-                  <li><b>Eliges una</b>, el tamaño y el marco.</li>
-                  <li><b>La mandas por WhatsApp</b> y la imprimimos sin marca de agua.</li>
+                  <li><b>Escribe el código</b> de tu boleta.</li>
+                  <li><b>Mira las fotos</b> editadas de tu hijo, con marca de agua.</li>
+                  <li><b>Elige una</b>, el tamaño y el marco.</li>
+                  <li><b>Listo:</b> el estudio recibe tu elección y la imprime sin marca de agua.</li>
                 </ol>
               </Rise>
             </div>
           ) : (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <div className="gbar"><div><span className="k"><span className="demo">Ejemplo</span> Así se verá tu galería</span><b>Fotos de muestra (dibujos)</b></div><button className="textlink" onClick={() => setOpen(false)}>Cambiar código</button></div>
-              <div className="proofs">
-                {[0, 1, 2, 3, 4, 5].map(i => (
-                  <motion.button key={i} type="button" className={`proof ${sel === i ? 'on' : ''}`} aria-pressed={sel === i} onClick={() => setSel(i)}
+              <div className="gbar"><div><span className="k">{demo ? <><span className="demo">Ejemplo</span> Así se verá tu galería</> : `Pedido ${normCodigo(code)}`}</span><b>{demo ? 'Fotos de muestra (dibujos)' : 'Elige la foto para tu cuadro'}</b></div><button className="textlink" onClick={() => { setFotos(null); setMsg(null) }}>Cambiar código</button></div>
+              <div className="proofs" onContextMenu={e => e.preventDefault()}>
+                {lista.map((f, i) => (
+                  <motion.button key={demo ? i : f.id} type="button" className={`proof ${sel === i ? 'on' : ''}`} aria-pressed={sel === i} onClick={() => { setSel(i); setSent(false) }} disabled={sent}
                     initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} whileHover={{ y: -3 }}>
-                    <div className="pp"><Pt look={LOOKS[[1, 3, 5, 1, 3, 5][i]]} grad={i < 3} /><span className="wm" aria-hidden="true">{Array.from({ length: 6 }, (_, j) => <i key={j}>FOTOS JEFFERSON · PRUEBA</i>)}</span></div>
+                    <div className="pp">{demo ? <Pt look={LOOKS[[1, 3, 5, 1, 3, 5][i]]} grad={i < 3} /> : <img src={f.url} alt={`Foto ${i + 1}`} draggable="false" loading="lazy" />}<span className="wm" aria-hidden="true">{Array.from({ length: 6 }, (_, j) => <i key={j}>FOTOS JEFFERSON · PRUEBA</i>)}</span></div>
                     <span className="pn">Foto {i + 1}{sel === i && ' · elegida'}</span>
                   </motion.button>
                 ))}
               </div>
-              <div className="gpick">
-                <div className="f"><label>Tamaño</label><div className="segs">{Object.keys(SIZES).map(s => <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>{s.replace('x', ' × ')}</button>)}</div></div>
-                <div className="f"><label>Marco</label><div className="segs">{['Madera', 'Dorado', 'Negro'].map(s => <button key={s} type="button" className={marco === s ? 'on' : ''} onClick={() => setMarco(s)}>{s}</button>)}</div></div>
-                <button className="pill" disabled>{sel < 0 ? 'Toca una foto para elegirla' : `Foto ${sel + 1} elegida · en tu galería se envía por WhatsApp`}</button>
-              </div>
+              {sent ? (
+                <div className="ok" style={{ marginTop: 18 }}><b>¡Listo!</b> El estudio recibió tu elección: foto {sel + 1}, {size.replace('x', ' × ')}, marco {marco.toLowerCase()}. Si quieres cambiarla, escríbenos por WhatsApp.</div>
+              ) : (
+                <div className="gpick">
+                  <div className="f"><label>Tamaño</label><div className="segs">{Object.keys(SIZES).map(s => <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>{s.replace('x', ' × ')}</button>)}</div></div>
+                  <div className="f"><label>Marco</label><div className="segs">{['Madera', 'Dorado', 'Negro'].map(s => <button key={s} type="button" className={marco === s ? 'on' : ''} onClick={() => setMarco(s)}>{s}</button>)}</div></div>
+                  <button className="pill" disabled={demo || sel < 0 || busy} onClick={elegir}>{sel < 0 ? 'Toca una foto para elegirla' : demo ? `Foto ${sel + 1} elegida · en tu galería real se envía al estudio` : busy ? 'Enviando…' : `Elegir la foto ${sel + 1}`}</button>
+                </div>
+              )}
+              {msg && fotos && <div className={msg.t} style={{ marginTop: 12 }}>{msg.x}{msg.wa && <a className="lnk" href={waTo(sede, msg.wa)} target="_blank" rel="noopener">Escribir por WhatsApp →</a>}</div>}
             </motion.div>
           )}
         </div>
@@ -969,6 +1019,8 @@ function Booking({ sede, setSede }) {
     if (f.a) msg += ` Somos ${f.a} alumnos.`
     if (f.w) msg += ` Mi WhatsApp: ${f.w}.`
     window.open(waTo(sede, msg), '_blank', 'noopener'); setState('ok')
+    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    guardarSolicitud({ p_tipo: 'reserva', p_nombre: f.n.trim(), p_telefono: f.w, p_sede: sede, p_colegio: f.c.trim(), p_alumnos: parseInt(f.a) || null, p_servicio: f.s, p_fecha: iso, p_detalle: msg })
   }
   return (
     <div className="page">
@@ -1002,7 +1054,7 @@ function Booking({ sede, setSede }) {
 
 /* asistente: respuestas fijas del estudio, sin IA; lo que no sabe lo pasa a WhatsApp */
 const BOT = [
-  { k: 'precios', q: 'Precios', re: /precio|cuesta|cuanto|cuánto|vale|costo|paquete/i, a: 'Los cuadros de promoción van desde S/40 y los paquetes desde S/45 (precios referenciales; te confirmamos el final por WhatsApp). Mira todo en Precios.', to: ['precios', 'Ver precios'] },
+  { k: 'precios', q: 'Precios', re: /precio|cuesta|cuanto|cuánto|vale|costo|paquete/i, a: 'Mira el Catálogo y Precios: ahí están los cuadros por nivel y los paquetes. Te confirmamos el precio final por WhatsApp.', to: ['precios', 'Ver precios'] },
   { k: 'demora', q: '¿Cuánto demora?', re: /demora|tarda|cuando|cuándo|entrega|listo/i, a: 'Normalmente entre 1 y 2 semanas después de la sesión, según la cantidad de alumnos.' },
   { k: 'pedido', q: 'Ver mi pedido', re: /pedido|codigo|código|estado|seguimiento/i, a: 'Escribe el código de tu boleta en "Mi pedido" y ves en qué paso va.', to: ['pedido', 'Ir a Mi pedido'] },
   { k: 'foto', q: 'Elegir mi foto', re: /elegir|escoger|ver.*foto|galer|prueba/i, a: 'Con el código del salón ves las fotos de tu hijo y eliges la mejor.', to: ['fotos', 'Elegir mi foto'] },
@@ -1062,6 +1114,8 @@ export default function App() {
   const [sede, setSede] = useState('nauta')
   const [form, setForm] = useState({ n: '', c: '', w: '', a: '', s: 'Promoción', d: '', al: '', q: 'Cuadro de promoción', k: 1, cargo: 'Director(a)', z: ZONAS[0], lugar: '' })
 
+  const [, setCatVer] = useState(0)
+  useEffect(() => { catalogoReal().then(ps => { if (ps.length) { usarCatalogo(ps); setCatVer(v => v + 1) } }) }, [])
   useEffect(() => {
     const on = () => setRoute(readRoute())
     addEventListener('hashchange', on); return () => removeEventListener('hashchange', on)
@@ -1078,7 +1132,7 @@ export default function App() {
   }, [route])
 
   const toggle = id => setPicked(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const list = [plan && 'Paquete ' + plan, ...ITEMS.filter(i => picked.has(i.id)).map(i => i.t)].filter(Boolean)
+  const list = [plan && 'Paquete ' + plan, ...CAT.filter(i => picked.has(i.id)).map(i => i.t)].filter(Boolean)
   useEffect(() => { document.body.classList.toggle('qb', list.length > 0) }, [list.length])
   const label = PAGES.find(([k]) => k === route)[1]
   const first = useRef(true)

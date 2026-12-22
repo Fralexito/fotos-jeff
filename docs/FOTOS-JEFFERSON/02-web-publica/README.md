@@ -4,7 +4,7 @@ Sitio para padres y colegios: ver el catálogo, elegir y pedir por WhatsApp a la
 
 - URL: **https://fotos-jefferson.vercel.app**
 - Código: carpeta `web-publica/` del repo.
-- **Separada del panel** a pedido de FADG (todavía no quiere unirlas). Los precios viven en el código, no en la base.
+- **Unida al panel** (aprobado por FADG el 22-dic-2026): siguen siendo dos sitios, pero la web lee y escribe datos reales solo mediante funciones `web_*` (ver abajo).
 
 ## Tecnología
 
@@ -66,3 +66,18 @@ Leer `productos` (activo = true, categoria, nivel, precio) con la clave publicab
 - Precios sin confirmar: aviso "Precios referenciales" en Catálogo y Precios.
 - Historia: solo hechos confirmados (familia Gómez, décadas, 3 sedes). Nada inventado.
 - La marca se escribe FOTOS JEFFERSON en todo lo visible.
+
+## Unión con el panel (dic-2026)
+
+Código: `web-publica/src/api.js`. Base: `supabase/migrations/20261222210000_web_publica.sql` y la Edge Function `supabase/functions/web-fotos`. **Ninguna tabla se abre al público.**
+
+| En la web | Qué usa | Qué ve el público |
+|---|---|---|
+| Catálogo y precios | `productos` activos (ya era público). Los `demo_*` se ignoran; si no hay productos reales, la web usa su lista referencial con aviso | Nombre, descripción y precio |
+| Mi pedido | `web_pedido(codigo)` | Solo con `pedidos.codigo_web` (FJ-XXXX-XXXX, aleatorio): estado, ítems, total, pagado, fecha de entrega, nombre del alumno + inicial del apellido, colegio. Sin DNI ni teléfonos |
+| Elige tu foto | Edge Function `web-fotos` → `web_fotos_rutas` (solo service_role) | Vistas de fotos **aprobadas** de ese alumno, firmadas 10 min, con marca de agua encima |
+| Elegir foto | `web_elegir_foto` → tabla `pedido_elecciones` (solo staff) | Nada; solo guarda |
+| Formularios (cotiza, contacto, reservar) | `web_solicitud` → `oportunidades` con `origen='web'` y `sede` | Nada; solo guarda. WhatsApp se abre igual |
+
+Frenos: 15 códigos fallidos por IP cada 15 min; 6 solicitudes por IP por hora y 300 al día (tabla `privado.intentos_web`).
+Si Supabase no responde, la web sigue funcionando por WhatsApp.
