@@ -245,6 +245,109 @@ def mascara_dorada(lab: np.ndarray) -> np.ndarray:
             & (b / np.maximum(a, 1) >= 1.6))
 
 
+def quitar_cartel(rgb01: np.ndarray, alpha: np.ndarray, anc: Anclajes,
+                  color_fondo: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """El cartel blanco con el nombre suele tocar el costado de la toga: la red lo saca casi
+    entero, pero deja un velo semitransparente pegado al borde. Debajo de los hombros y fuera
+    del ancho de la cara, lo que es papel (claro y sin color) y no es sujeto seguro pasa a fondo."""
+    x, y, w, h = [int(v) for v in anc.cara]
+    lab = a_lab(rgb01)
+    papel = (lab[..., 0] > 65) & (np.hypot(lab[..., 1], lab[..., 2]) < 22) & (alpha < 0.6)
+    papel &= np.abs(np.arange(alpha.shape[1])[None, :] - (x + w / 2)) > 0.9 * w
+    papel[:int(linea_hombros(anc))] = False
+    if color_fondo is not None:
+        papel &= color_fondo < 0.3  # una pared clara no es un cartel
+    cuerpo = (alpha > 0.5).astype(np.uint8)
+    k = max(3, int(0.1 * w)) | 1
+    junto = cv2.dilate(cuerpo, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(bool)
+    # un cartel es una hoja: grande, maciza, muy clara y lisa. Hebras de cabello o el dibujo de
+    # una pared clara no cumplen eso y no se tocan.
+    n, et, st, _ = cv2.connectedComponentsWithStats(papel.astype(np.uint8), connectivity=8)
+    ok = []
+    for i in range(1, n):
+        bx, by, bw, bh, area = st[i]
+        if area < 0.05 * w * w or bh < 0.15 * w or area < 0.55 * bw * bh:
+            continue
+        c = et[by:by + bh, bx:bx + bw] == i
+        L = lab[by:by + bh, bx:bx + bw, 0][c]
+        if L.mean() < 78 or L.std() > 8:
+            continue
+        if (c & junto[by:by + bh, bx:bx + bw]).sum() < 0.004 * w * w:
+            continue
+        ok.append(i)
+    if not ok:
+        return alpha, rgb01
+    papel = np.isin(et, ok) & junto
+    n, et, st, _ = cv2.connectedComponentsWithStats(papel.astype(np.uint8), connectivity=8)
+    ok = [i for i in range(1, n) if st[i, 4] > 0.002 * w * w]
+    if not ok:
+        return alpha, rgb01
+    papel = np.isin(et, ok)
+    papel = cv2.dilate(papel.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & (alpha < 0.6)
+    out = alpha.copy()
+    out[papel] = 0.0
+    rgb = rgb01.copy()
+    # el cartel tapaba el borde de la toga: se rehace la silueta uniendo el borde de arriba
+    # y el de abajo del cartel, con la misma tela reflejada (solo ropa, nunca el cuerpo)
+    H, W = alpha.shape
+    cx = x + w / 2
+    for i in ok:
+        bx, by, bw, bh = st[i, :4]
+        der = bx + bw / 2 > cx
+        m = max(6, int(0.012 * h))  # margen: el canto del cartel tiene sombra
+        def borde(fila):
+            cols = np.nonzero(out[fila] > 0.5)[0]
+            cols = cols[cols > cx] if der else cols[cols < cx]
+            return None if len(cols) == 0 else (cols.max() if der else cols.min())
+        # filas limpias justo encima y debajo del cartel (con su canto y sombra)
+        fa, fb = max(0, by - 3 * m), min(H - 1, by + bh + 3 * m)
+        ea, eb = borde(fa), borde(fb)
+        if ea is None or eb is None or fb - fa < 3:
+            continue
+        e0, e1 = ea, eb
+        for f in range(fa + 1, fb):
+            lam = (f - fa) / (fb - fa)
+            t = int(round(ea + (eb - ea) * lam))  # borde nuevo: recta entre el de arriba y el de abajo
+            e = borde(f)
+            if e is None or abs(t - e) > 0.3 * w:
+                continue
+            # la franja del borde se interpola entre la fila de arriba y la de abajo, alineada al
+            # borde: conserva la sombra natural del canto de la toga
+            banda = int(0.05 * w) + abs(t - e)
+            k = np.arange(-banda, 1)
+            xa, xb = np.clip(ea + (k if der else -k), 0, W - 1), np.clip(eb + (k if der else -k), 0, W - 1)
+            xn = np.clip(t + (k if der else -k), 0, W - 1)
+            # hacia adentro se funde con la tela que ya estaba (sin costura)
+            g = np.clip((k + banda) / max(1.0, 0.4 * banda), 0, 1)[:, None]
+            g[(t + (k if der else -k)) > e if der else (t + (k if der else -k)) < e] = 1.0
+            rgb[f, xn] = g * ((1 - lam) * rgb[fa, xa] + lam * rgb[fb, xb]) + (1 - g) * rgb[f, xn]
+            out[f, xn] = g[:, 0] * ((1 - lam) * out[fa, xa] + lam * out[fb, xb]) + (1 - g[:, 0]) * out[f, xn]
+            # lo que quedaba entre la franja nueva y el borde viejo (papel) pasa a fondo o a tela
+            if der:
+                out[f, t + 1:] = np.minimum(out[f, t + 1:], (1 - lam) * out[fa, min(W - 1, ea + 1)] + lam * out[fb, min(W - 1, eb + 1)])
+            else:
+                out[f, :max(0, t)] = np.minimum(out[f, :max(0, t)], (1 - lam) * out[fa, max(0, ea - 1)] + lam * out[fb, max(0, eb - 1)])
+        # cantos del cartel que quedaron dentro de la tela (líneas claras): se rellenan con la tela vecina
+        c0 = max(0, int(min(e0, e1) - 0.15 * w)) if der else max(0, int(min(e0, e1) - 0.02 * w))
+        c1 = min(W, int(max(e0, e1) + 0.02 * w)) if der else min(W, int(max(e0, e1) + 0.15 * w))
+        r0, r1 = max(0, fa - m), min(H, fb + m)
+        # rendijas finas sin alfa dentro de la tela (el canto del cartel): se cierran
+        o_sub = out[r0:r1, c0:c1]
+        cerrado = cv2.morphologyEx(o_sub, cv2.MORPH_CLOSE, np.ones((11, 1), np.uint8))
+        rendija = (cerrado - o_sub) > 0.3
+        out[r0:r1, c0:c1] = np.maximum(o_sub, cerrado)
+        sub = rgb[r0:r1, c0:c1]
+        lab_s = a_lab(sub)
+        dentro = out[r0:r1, c0:c1] > 0.5
+        L_tela = float(np.median(lab_s[..., 0][dentro])) if dentro.any() else 50.0
+        claro = ((lab_s[..., 0] > L_tela + 12) & (np.hypot(lab_s[..., 1], lab_s[..., 2]) < 45) & dentro) | rendija
+        if claro.any():
+            claro = cv2.dilate(claro.astype(np.uint8), np.ones((5, 5), np.uint8))
+            u8 = (sub * 255).astype(np.uint8)
+            rgb[r0:r1, c0:c1] = cv2.inpaint(u8, claro, 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
+    return out, rgb
+
+
 def solo_el_alumno(alpha: np.ndarray, anc: Anclajes) -> np.ndarray:
     """Conserva solo las regiones conectadas al rostro. Elimina la mano del ayudante,
     el cartel con el nombre u otra persona que entre por el borde del cuadro."""
@@ -768,6 +871,9 @@ def procesar(ruta_in: str, ruta_out: str, producto: str = "15x21", ruta_alpha: s
     if limpiar_uniforme:
         alpha, birrete = birrete_solido(rgb01, alpha, anc)
     alpha, borla = rescatar_borla(rgb01, alpha, anc, color_fondo, alpha0)
+    if limpiar_uniforme:
+        a_sin, rgb01 = quitar_cartel(rgb01, alpha, anc, color_fondo)
+        alpha = np.where(borla, alpha, a_sin)
     F = estimar_primer_plano(rgb01, alpha)
     F[borla] = rgb01[borla]  # el dorado ya es el color real
     if limpiar_uniforme:
