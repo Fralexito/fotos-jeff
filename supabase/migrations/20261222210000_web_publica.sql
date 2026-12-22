@@ -1,4 +1,4 @@
--- Unión web pública ↔ panel (aprobada por FADG el 2026-12-22, pendiente confirmar qué queda visible).
+-- Unión web pública ↔ panel (aprobada por FADG el 2026-12-22; aplicada en Supabase el 2026-12-22).
 -- Ninguna tabla se abre a anon: la web solo llama funciones con lo mínimo.
 --  · Catálogo: ya era público (policy "catalogo publico", activo = true).
 --  · Mi pedido: solo con pedidos.codigo_web (aleatorio, ~8,5e11 combinaciones) → estado, ítems, saldo.
