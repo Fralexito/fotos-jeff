@@ -138,6 +138,9 @@ const Rise = ({ children, d = 0, y = 24, as = 'div', ...rest }) => {
   return <C initial={{ opacity: 0, y }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-6% 0px' }}
     transition={{ duration: 0.8, delay: d, ease: EASE }} {...rest}>{children}</C>
 }
+const PriceNote = () => (
+  <div className="pnote" role="note"><b>Precios referenciales.</b> Estamos actualizando la lista: te confirmamos el precio final por WhatsApp antes de cualquier pago.</div>
+)
 const fill = (v, min, max) => ({ '--p': ((v - min) / (max - min)) * 100 + '%' })
 function Money({ value }) {
   const mv = useSpring(value, { stiffness: 140, damping: 22 })
@@ -225,13 +228,13 @@ function Footer() {
   return (
     <footer>
       <div className="in">
-        <div className="big">Fotos Jefferson<span>.</span></div>
+        <div className="big">FOTOS JEFFERSON<span>.</span></div>
         <div className="cols">
           <div><h4>Páginas</h4><ul>{PAGES.map(([k, l]) => <li key={k}><Link to={k}>{l}</Link></li>)}</ul></div>
           <div><h4>Sedes</h4><ul><li>Sede Nauta · Jefferson Gómez Tuesta</li><li>Sede Iquitos · Liz Nery Gómez Ríos</li><li>Sede Iquitos · Dan Jefferson Gómez Ríos</li><li>Carretera Iquitos–Nauta y pueblos por el río</li></ul></div>
           <div><h4>Pagos</h4><ul><li>Yape</li><li>Plin</li><li>Efectivo</li></ul></div>
         </div>
-        <div className="bot"><span>© 2026 Fotos Jefferson</span><span>Fotografía escolar en Nauta e Iquitos</span></div>
+        <div className="bot"><span>© 2026 FOTOS JEFFERSON</span><span>Fotografía escolar en Nauta e Iquitos</span></div>
       </div>
     </footer>
   )
@@ -465,7 +468,8 @@ function Catalog({ picked, toggle, level, setLevel }) {
   )
   return (
     <div className="page"><div className="wrap">
-      <PageHead n="01" crumb="Catálogo" title="Catálogo" lead="Agrega a tu lista lo que te guste y al final la mandas por WhatsApp. Precios de ejemplo." />
+      <PageHead n="01" crumb="Catálogo" title="Catálogo" lead="Agrega a tu lista lo que te guste y al final la mandas por WhatsApp." />
+      <PriceNote />
       <div className="fbar">
         <div className="in">
           <div className="tabs">
@@ -514,7 +518,7 @@ function Prices({ plan, setPlan, onSend }) {
   useEffect(() => { const ro = new ResizeObserver(([e]) => setS(e.contentRect.width < 420 ? 5.5 : 7)); ro.observe(ref.current); return () => ro.disconnect() }, [])
   return (
     <div className="page">
-      <div className="wrap"><PageHead n="02" crumb="Precios" title="Precios" lead="Paquetes por alumno, el total de tu salón y cómo se ve cada tamaño. Todos los precios son de ejemplo." /></div>
+      <div className="wrap"><PageHead n="02" crumb="Precios" title="Precios" lead="Paquetes por alumno, el total de tu salón y cómo se ve cada tamaño." /><PriceNote /></div>
       <section style={{ paddingTop: 8 }}>
         <div className="wrap">
           <div className="packs">
@@ -531,7 +535,7 @@ function Prices({ plan, setPlan, onSend }) {
               )
             })}
           </div>
-          <p className="note">Descuento para salones desde 30 alumnos (ejemplo).</p>
+          <p className="note">Descuento para salones grandes: pregúntanos por WhatsApp.</p>
         </div>
       </section>
 
@@ -665,8 +669,12 @@ function About() {
             </motion.div>
             <Rise className="txt" d={0.1}>
               <h2>Décadas guardando los recuerdos de Nauta.</h2>
-              <p className="lead" style={{ marginTop: 18 }}>Fotos Jefferson empezó como el estudio de un fotógrafo que iba colegio por colegio. Hoy la familia sigue ese trabajo en tres sedes: Nauta, a cargo de Jefferson Gómez Tuesta, y dos en Iquitos, a cargo de Liz Nery Gómez Ríos y de Dan Jefferson Gómez Ríos. Ahora con edición profesional, catálogo en línea y pagos por Yape y Plin.</p>
-              <span className="ph-note">Texto de ejemplo: aquí va la historia real de Don Jeff</span>
+              <p className="lead" style={{ marginTop: 18 }}>FOTOS JEFFERSON es el estudio de la familia Gómez. Desde hace décadas fotografiamos las promociones, graduaciones y carnets de los colegios de Loreto. Hoy atendemos en tres sedes: Nauta, con Jefferson Gómez Tuesta, y dos en Iquitos, con Liz Nery Gómez Ríos y con Dan Jefferson Gómez Ríos.</p>
+              <ul className="afacts">
+                <li><b>3</b><span>sedes: Nauta e Iquitos</span></li>
+                <li><b>Décadas</b><span>en los colegios de Loreto</span></li>
+                <li><b>Yape · Plin</b><span>y efectivo</span></li>
+              </ul>
             </Rise>
           </div>
           <div className="values">
@@ -797,6 +805,7 @@ function Order({ sede }) {
     if (!c) return
     setRes({ c, p: DEMO_PEDIDOS[c] })
   }
+  const demo = () => { setCode('FJ-0001'); setRes({ c: 'FJ-0001', p: DEMO_PEDIDOS['FJ-0001'] }) }
   const p = res?.p
   return (
     <div className="page">
@@ -808,7 +817,7 @@ function Order({ sede }) {
             <p className="hint">El código está en tu boleta o en el WhatsApp que te mandamos.</p>
             <div className="f"><label htmlFor="oc">Código del pedido</label><input id="oc" placeholder="Ej. FJ-0001" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" /></div>
             <button className="pill" type="submit">Ver mi pedido</button>
-            <p className="safe">Prueba con los códigos de ejemplo FJ-0001 o FJ-0002.</p>
+            <p className="soon">El seguimiento en línea se está activando por sedes. Si tu código aún no aparece, te respondemos por WhatsApp. <button type="button" className="lnk" onClick={demo}>Ver un ejemplo</button></p>
           </Rise>
           <AnimatePresence mode="wait">
             {!res ? (
@@ -818,7 +827,7 @@ function Order({ sede }) {
               </motion.div>
             ) : p ? (
               <motion.div key={res.c} className="tcard" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <div className="thead"><div><span className="k">Pedido {res.c} · ejemplo</span><b>{p.item}</b><small>{p.al} · {p.col} · Sede {SEDES[p.sede].n}</small></div>
+                <div className="thead"><div><span className="k"><span className="demo">Ejemplo</span> Pedido {res.c}</span><b>{p.item}</b><small>{p.al} · {p.col} · Sede {SEDES[p.sede].n}</small></div>
                   <span className={`badge2 ${p.e >= 3 ? 'ok' : ''}`}>{ESTADOS[p.e][0]}</span></div>
                 <div className="tl">{ESTADOS.map(([t, d], i) => (
                   <motion.div key={t} className={`st ${i < p.e ? 'done' : i === p.e ? 'now' : ''}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.08 }}>
@@ -854,12 +863,15 @@ function Gallery({ sede }) {
   const [size, setSize] = useState('20x30')
   const [marco, setMarco] = useState('Madera')
   const [err, setErr] = useState('')
+  const [miss, setMiss] = useState(false)
   const enter = e => {
     e.preventDefault()
     if (!code.trim() || !al.trim()) { setErr('Escribe el código del salón y el nombre del alumno.'); return }
-    setErr(''); setOpen(true); setSel(-1)
+    setErr('')
+    if (code.trim().toUpperCase() !== 'DEMO') { setMiss(true); return }
+    setMiss(false); setOpen(true); setSel(-1)
   }
-  const send = () => window.open(waTo(sede, `Hola, ya elegí mi foto. Salón: ${code.trim().toUpperCase()}. Alumno(a): ${al.trim()}. Foto N.º ${sel + 1}, tamaño ${size.replace('x', ' × ')}, marco ${marco.toLowerCase()}.`), '_blank', 'noopener')
+  const demo = () => { setCode('DEMO'); setAl('Ejemplo'); setErr(''); setMiss(false); setOpen(true); setSel(-1) }
   return (
     <div className="page">
       <div className="wrap"><PageHead n="07" crumb="Elige tu foto" title="Elige tu foto" lead="Después de la sesión te damos un código. Con él ves las fotos de tu hijo y escoges la que va al cuadro." /></div>
@@ -875,7 +887,9 @@ function Gallery({ sede }) {
                   <div className="f"><label htmlFor="ga">Nombre del alumno(a)</label><input id="ga" placeholder="Ej. Lucía Pérez" value={al} onChange={e => setAl(e.target.value)} /></div>
                 </div>
                 <button className="pill" type="submit">Ver mis fotos</button>
-                {err ? <p className="err" style={{ marginTop: 12 }}>{err}</p> : <p className="safe">Para probar, usa el código DEMO con cualquier nombre.</p>}
+                {err ? <p className="err" style={{ marginTop: 12 }}>{err}</p> : miss ? (
+                  <div className="ok" style={{ marginTop: 12 }}>Las fotos de ese salón aún no están en línea. Te las mandamos por WhatsApp para que elijas. <a className="lnk" href={waTo(sede, `Hola, quiero ver las fotos para elegir. Salón: ${code.trim().toUpperCase()}. Alumno(a): ${al.trim()}.`)} target="_blank" rel="noopener">Pedirlas por WhatsApp →</a></div>
+                ) : <p className="soon">Las galerías en línea se están activando por colegio. <button type="button" className="lnk" onClick={demo}>Ver un ejemplo</button></p>}
               </Rise>
               <Rise d={0.1} className="tcard">
                 <span className="k">Cómo funciona</span>
@@ -889,7 +903,7 @@ function Gallery({ sede }) {
             </div>
           ) : (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <div className="gbar"><div><span className="k">Salón {code.trim().toUpperCase()} · fotos de ejemplo</span><b>{al.trim()}</b></div><button className="textlink" onClick={() => setOpen(false)}>Cambiar código</button></div>
+              <div className="gbar"><div><span className="k"><span className="demo">Ejemplo</span> Así se verá tu galería</span><b>Fotos de muestra (dibujos)</b></div><button className="textlink" onClick={() => setOpen(false)}>Cambiar código</button></div>
               <div className="proofs">
                 {[0, 1, 2, 3, 4, 5].map(i => (
                   <motion.button key={i} type="button" className={`proof ${sel === i ? 'on' : ''}`} aria-pressed={sel === i} onClick={() => setSel(i)}
@@ -902,7 +916,7 @@ function Gallery({ sede }) {
               <div className="gpick">
                 <div className="f"><label>Tamaño</label><div className="segs">{Object.keys(SIZES).map(s => <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>{s.replace('x', ' × ')}</button>)}</div></div>
                 <div className="f"><label>Marco</label><div className="segs">{['Madera', 'Dorado', 'Negro'].map(s => <button key={s} type="button" className={marco === s ? 'on' : ''} onClick={() => setMarco(s)}>{s}</button>)}</div></div>
-                <button className="pill" disabled={sel < 0} onClick={send}>{sel < 0 ? 'Toca una foto para elegirla' : `Enviar foto ${sel + 1} por WhatsApp`}</button>
+                <button className="pill" disabled>{sel < 0 ? 'Toca una foto para elegirla' : `Foto ${sel + 1} elegida · en tu galería se envía por WhatsApp`}</button>
               </div>
             </motion.div>
           )}
@@ -988,7 +1002,7 @@ function Booking({ sede, setSede }) {
 
 /* asistente: respuestas fijas del estudio, sin IA; lo que no sabe lo pasa a WhatsApp */
 const BOT = [
-  { k: 'precios', q: 'Precios', re: /precio|cuesta|cuanto|cuánto|vale|costo|paquete/i, a: 'Los cuadros de promoción van desde S/40 y los paquetes desde S/45 (precios de ejemplo). Mira todo en Precios.', to: ['precios', 'Ver precios'] },
+  { k: 'precios', q: 'Precios', re: /precio|cuesta|cuanto|cuánto|vale|costo|paquete/i, a: 'Los cuadros de promoción van desde S/40 y los paquetes desde S/45 (precios referenciales; te confirmamos el final por WhatsApp). Mira todo en Precios.', to: ['precios', 'Ver precios'] },
   { k: 'demora', q: '¿Cuánto demora?', re: /demora|tarda|cuando|cuándo|entrega|listo/i, a: 'Normalmente entre 1 y 2 semanas después de la sesión, según la cantidad de alumnos.' },
   { k: 'pedido', q: 'Ver mi pedido', re: /pedido|codigo|código|estado|seguimiento/i, a: 'Escribe el código de tu boleta en "Mi pedido" y ves en qué paso va.', to: ['pedido', 'Ir a Mi pedido'] },
   { k: 'foto', q: 'Elegir mi foto', re: /elegir|escoger|ver.*foto|galer|prueba/i, a: 'Con el código del salón ves las fotos de tu hijo y eliges la mejor.', to: ['fotos', 'Elegir mi foto'] },
@@ -1060,7 +1074,7 @@ export default function App() {
   }, [reduce])
   useEffect(() => {
     if (lenis) lenis.scrollTo(0, { immediate: true }); else window.scrollTo(0, 0)
-    document.title = route ? `${PAGES.find(([k]) => k === route)[1]} · Fotos Jefferson` : 'Fotos Jefferson · Nauta'
+    document.title = route ? `${PAGES.find(([k]) => k === route)[1]} · FOTOS JEFFERSON` : 'FOTOS JEFFERSON · Nauta e Iquitos'
   }, [route])
 
   const toggle = id => setPicked(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })

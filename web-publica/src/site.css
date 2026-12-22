@@ -843,3 +843,18 @@ input[type=range]::-webkit-slider-thumb{background:var(--gold)}
   body.qb .chatbtn{display:none}
 }
 @media (max-width:640px){.thead{flex-direction:column-reverse;gap:8px}.thead .badge2{align-self:flex-start}.gbar{flex-direction:column;align-items:flex-start}}
+
+/* ===== pulido dic-2026: avisos honestos y detalles ===== */
+.pnote{margin:14px 0 0;padding:12px 16px;border-radius:12px;background:#fdf3dc;border:1px solid #f3dfae;font-size:14px;color:var(--ink-2);max-width:760px}
+.pnote b{color:var(--ink)}
+.soon{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.5;text-align:center}
+.lnk{display:inline;font:inherit;font-weight:600;color:var(--prim);text-decoration:underline;text-underline-offset:3px;padding:0;background:none}
+.ok .lnk{display:block;margin-top:6px}
+.demo{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;background:var(--ink);color:#fff;font-size:10.5px;letter-spacing:.08em;vertical-align:1px}
+.gpick .pill:disabled{opacity:.75;white-space:normal;line-height:1.25;padding:0 14px}
+.afacts{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}
+.afacts li{padding:14px;border-radius:12px;background:var(--fbg);border:1px solid var(--fbord);display:flex;flex-direction:column;gap:2px}
+.afacts b{font:800 20px/1.1 var(--sans);color:var(--ink)}
+.afacts span{font-size:13px;color:var(--muted)}
+@media (max-width:640px){.afacts{grid-template-columns:1fr}.afacts li{flex-direction:row;align-items:baseline;gap:8px}}
+footer .big{font-size:clamp(34px,8.2vw,118px);letter-spacing:-.045em}
