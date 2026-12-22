@@ -32,7 +32,7 @@ export default async function OportunidadPage({
       <PageHeader
         crumbs={[{ href: "/panel/clientes", label: "Clientes" }]}
         title={o.titulo}
-        subtitle={<><span className={`badge ${etapaClase}`}>{etapaTxt}</span> · {TIPO_CAMPANA[o.tipo]}{o.monto_estimado ? ` · ${S(o.monto_estimado)} estimado` : ""}</>}
+        subtitle={<>{o.origen === "web" && <><span className="badge badge-web">Llegó por la web</span> </>}<span className={`badge ${etapaClase}`}>{etapaTxt}</span> · {TIPO_CAMPANA[o.tipo]}{o.monto_estimado ? ` · ${S(o.monto_estimado)} estimado` : ""}</>}
         actions={
           <>
             <WhatsApp sm={false} href={whatsapp(o.telefono, `Hola ${o.contacto_nombre ?? ""}, le saluda Fotos Jefferson.`)} />

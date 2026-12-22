@@ -1,3 +1,4 @@
+import { NOMBRE_SEDE } from "@/lib/sedes";
 import Link from "next/link";
 import { CalendarClock, ChevronRight, Contact, Handshake, ListTodo, Plus, Target, Trophy, UserPlus } from "lucide-react";
 import { PERMISOS, requirePerfil } from "@/lib/auth";
@@ -13,6 +14,7 @@ const COLUMNAS = ["nuevo", "contactado", "reunion", "propuesta", "ganado"] as co
 type Oportunidad = {
   id: string; titulo: string; colegio_nombre: string | null; contacto_nombre: string | null; telefono: string | null;
   tipo: string; etapa: string; alumnos_estimados: number | null; monto_estimado: number | null; proxima_accion: string | null;
+  sede: string | null; origen: string | null; notas: string | null;
   colegios: { nombre: string } | null;
 };
 type Tarea = {
@@ -32,7 +34,7 @@ export default async function Clientes({
   const [{ data: ops }, { data: tareas }, { data: contactos }, { data: colegios }, { data: equipo }] = await Promise.all([
     supabase
       .from("oportunidades")
-      .select("id, titulo, colegio_nombre, contacto_nombre, telefono, tipo, etapa, alumnos_estimados, monto_estimado, proxima_accion, colegios(nombre)")
+      .select("id, titulo, colegio_nombre, contacto_nombre, telefono, tipo, etapa, alumnos_estimados, monto_estimado, proxima_accion, sede, origen, notas, colegios(nombre)")
       .order("proxima_accion", { ascending: true, nullsFirst: false })
       .returns<Oportunidad[]>(),
     supabase
@@ -117,7 +119,7 @@ export default async function Clientes({
           vacio="No hay colegios en camino."
           filas={abiertas.map((o) => ({
             key: o.id, titulo: o.colegios?.nombre ?? o.colegio_nombre ?? o.titulo, avatar: o.colegios?.nombre ?? o.colegio_nombre ?? o.titulo,
-            sub: [ETAPA[o.etapa]?.[0] ?? o.etapa, o.contacto_nombre].filter(Boolean).join(" · "),
+            sub: [o.origen === "web" ? "Llegó por la web" : null, ETAPA[o.etapa]?.[0] ?? o.etapa, o.contacto_nombre].filter(Boolean).join(" · "),
             valor: o.monto_estimado ? S(o.monto_estimado) : undefined, tono: "suave" as const,
             href: whatsapp(o.telefono, `Hola ${(o.contacto_nombre ?? "").split(" ")[0]}, le saluda Fotos Jefferson.`) ?? undefined,
           }))}
@@ -216,8 +218,8 @@ export default async function Clientes({
                     return (
                       <article className="deal" key={o.id}>
                         <Link href={`/panel/clientes/${o.id}`} className="deal-main">
-                          <b>{o.titulo}</b>
-                          <small>{o.colegios?.nombre ?? o.colegio_nombre ?? "Colegio por definir"} · {TIPO_CAMPANA[o.tipo]}</small>
+                          <b>{o.origen === "web" && <span className="badge badge-web">Web</span>} {o.titulo}</b>
+                          <small>{o.colegios?.nombre ?? o.colegio_nombre ?? "Colegio por definir"} · {TIPO_CAMPANA[o.tipo]}{o.sede && ` · ${NOMBRE_SEDE[o.sede] ?? o.sede}`}</small>
                           <span className="deal-meta">
                             {o.monto_estimado ? <span className="money">{S(o.monto_estimado)}</span> : null}
                             {o.alumnos_estimados ? <span>{o.alumnos_estimados} alumnos</span> : null}

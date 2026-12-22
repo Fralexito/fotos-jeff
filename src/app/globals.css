@@ -1588,3 +1588,37 @@ a.simple-item:active, .simple-check:active, .simple-fila summary:active, .mas-gr
   .simple-fila .quien b { white-space: normal; overflow: visible; line-height: 1.2; }
 }
 @media (max-width: 640px) { table.table td.avance { flex-basis: 100%; } }
+
+/* Código web del pedido, elección del apoderado y boleta imprimible. */
+.codigo-web { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; }
+.codigo-web a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--brand); }
+.codigo-web .i { width: 14px; height: 14px; }
+.eleccion-web { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--brand-soft); border: 1px solid var(--brand-line, var(--line)); }
+.eleccion-web img { width: 40px; height: 56px; object-fit: cover; border-radius: 6px; flex: none; }
+.eleccion-web span { display: grid; }
+.eleccion-web b { font-size: 13px; }
+.eleccion-web small { font-size: 12px; color: var(--muted); }
+.badge-web { background: color-mix(in oklab, var(--brand) 14%, var(--surface)); color: var(--brand-ink, var(--brand)); border: 1px solid color-mix(in oklab, var(--brand) 30%, transparent); }
+
+.boleta-pagina { display: grid; justify-items: center; gap: 16px; padding: 8px 0 40px; }
+.boleta-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.boleta { width: min(380px, 100%); background: #fff; color: #111; border: 1px solid var(--line); border-radius: 18px; padding: 24px 22px; box-shadow: var(--sombra-2, var(--shadow)); font-variant-numeric: tabular-nums; }
+.boleta header { text-align: center; padding-bottom: 14px; margin-bottom: 10px; border-bottom: 1px dashed #bbb; display: grid; gap: 2px; }
+.boleta header b { font-size: 20px; letter-spacing: .06em; }
+.boleta header small { color: #555; font-size: 13px; }
+.boleta-fila { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 14px; }
+.boleta-fila span { color: #555; }
+.boleta-fila b { text-align: right; }
+.boleta-fila.total { border-top: 1px dashed #bbb; margin-top: 6px; padding-top: 10px; font-size: 16px; }
+.boleta-fila.debe b { color: #b45309; }
+.boleta-fila.ok b { color: #15803d; }
+.boleta-items { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px dashed #bbb; display: grid; gap: 6px; font-size: 14px; }
+.boleta-items li { display: flex; justify-content: space-between; gap: 12px; }
+.boleta-codigo { margin-top: 16px; padding: 14px; border: 2px solid #111; border-radius: 12px; text-align: center; display: grid; gap: 4px; }
+.boleta-codigo b { font-size: 26px; letter-spacing: .08em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.boleta-codigo small { font-size: 12px; color: #444; }
+.boleta footer { text-align: center; margin-top: 14px; font-size: 13px; color: #555; }
+@media print {
+  .boleta-pagina { padding: 0; }
+  .boleta { border: 0; box-shadow: none; width: 80mm; padding: 0; }
+}
