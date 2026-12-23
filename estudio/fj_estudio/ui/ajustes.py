@@ -58,7 +58,7 @@ class Ajustes(QWidget):
                 it = QTableWidgetItem(str(v))
                 it.setData(Qt.UserRole, m["id"])
                 if c == 5:
-                    it.setForeground(QColor(C["acento"]))
+                    it.setForeground(QColor(C["oro"]))
                 self.t_med.setItem(r, c, it)
 
     def _medida_sel(self):

@@ -209,7 +209,9 @@ class Editor(QWidget):
             mini = miniaturas.ruta(b.raiz, f"{x['hash'][:20]}_{miniaturas.LADO}")
             it = QListWidgetItem(QIcon(mini) if os.path.exists(mini) else QIcon(), "")
             it.setData(Qt.UserRole, x["id"])
-            it.setBackground(QColor(ESTADO_COLOR.get(x["estado"], C["elev"])).darker(260))
+            fondo = QColor(ESTADO_COLOR.get(x["estado"], C["borde"]))
+            fondo.setAlpha(45)
+            it.setBackground(fondo)
             it.setToolTip(ESTADO_TEXTO.get(x["estado"], x["estado"]))
             self.tira.addItem(it)
             if x["id"] == self.foto_id:

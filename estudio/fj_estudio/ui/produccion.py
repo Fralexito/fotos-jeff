@@ -41,7 +41,7 @@ class Produccion(QWidget):
         self.btn_drive = boton("Copiar a Drive ahora", "primario", self.copiar_drive)
         caja_drive = tarjeta()
         caja_drive.setLayout(columna(etiqueta("Google Drive", "titulo"), self.drive_lbl, self.drive_prog,
-                                     fila(boton("Elegir carpeta de Drive…", None, self.elegir_drive), None,
+                                     fila(boton("Elegir carpeta", None, self.elegir_drive, "Elige la carpeta de Google Drive"), None,
                                           self.btn_drive), margen=14))
         # avance
         self.tabla = QTableWidget(0, 6)
@@ -84,7 +84,7 @@ class Produccion(QWidget):
         for i, d in enumerate(datos):
             t = tarjeta()
             n = QLabel(str(d["copias"]))
-            n.setStyleSheet(f"font-size: 26px; font-weight: 700; color: {C['acento']};")
+            n.setStyleSheet(f"font-size: 26px; font-weight: 700; color: {C['oro']};")
             t.setLayout(columna(fila(etiqueta(d["medida"], "titulo"), None, n),
                                 etiqueta(f"{d['alumnos']} alumnos · {d['pagadas']} copias pagadas", "tenue"),
                                 margen=14))

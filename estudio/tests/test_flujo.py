@@ -66,3 +66,10 @@ def test_inicio_agrupa_por_colegio(base, salon):
     assert len(cols) == 1
     assert {s["id"] for s in cols[0]["salones"]} == {salon, otro}
     assert cols[0]["avance"] == 0
+
+
+def test_saludo_familiar():
+    from fj_estudio.ui.inicio import saludo
+    assert saludo("dan", 9) == "BUENOS DÍAS, DAN"
+    assert saludo("Alexander", 15) == "BUENAS TARDES, ALEXANDER"
+    assert saludo("estudio", 21) == "BUENAS NOCHES"
