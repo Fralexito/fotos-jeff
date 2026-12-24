@@ -1,6 +1,6 @@
 node_modules
 dist
-# Retratos reales de alumnos: no se suben sin permiso escrito de cada familia (ver README)
+# Retratos nuevos: no se suben sin permiso escrito de la familia (ver README)
 src/fotos/*
 !src/fotos/muestra.webp
 !src/fotos/muestra-carnet.webp

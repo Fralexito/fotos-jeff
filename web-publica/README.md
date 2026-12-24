@@ -19,8 +19,9 @@ Si el panel tiene productos activos, el catálogo usa esos; si no, la lista refe
 
 ## Retratos de alumnos
 
-Los retratos reales **no están en el repositorio**: son menores y publicarlos exige permiso escrito de cada familia.
-Sin ellos la web muestra un maniquí con la toga del estudio (`src/fotos/muestra.webp`).
+`src/fotos/g01.webp` … `g10.webp` (toga) y `c01.webp` (carnet) son retratos reales. FADG confirmó el 24-dic-2026 que tiene
+el permiso escrito de las familias. La web nunca muestra el nombre de esos alumnos.
 
-Para usar un retrato con permiso, ponlo en `src/fotos/` como `g01.webp` … `g10.webp` (toga) o `c01.webp` (carnet),
-fondo transparente, 880 × 1320, y agrégalo con `git add -f`. Cada foto que falte usa el maniquí.
+- **Quitar una foto:** borra su archivo y vuelve a publicar. En su lugar sale el maniquí (`muestra.webp`), sin tocar código.
+- **Agregar una foto:** solo con permiso escrito de la familia. Fondo transparente, 880 × 1320, y `git add -f`,
+  porque `.gitignore` deja fuera cualquier retrato nuevo para que nadie lo suba por accidente.

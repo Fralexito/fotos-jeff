@@ -32,7 +32,7 @@ Los datos editables están en `web-publica/src/datos.js`. El código de la bolet
 
 - Sitio completo y serio, "a la altura de las grandes empresas": azul de la toga (`#1f2f8f`), blanco, tinta oscura y un solo radio de 6 px.
 - El dorado sale solo de las togas y los marcos.
-- Retratos reales de alumnos: solo con permiso escrito de cada familia. No están en el repo; ver `web-publica/README.md`.
+- Retratos reales de alumnos: solo con permiso escrito de cada familia. Cómo quitar o agregar uno: `web-publica/README.md`.
 
 ## Desarrollo y despliegue
 
