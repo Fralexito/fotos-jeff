@@ -1,191 +1,198 @@
-import { SEDES, filtroSede } from "@/lib/sedes";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Search, Truck, Boxes, CalendarDays, Camera, ChevronRight, CircleAlert, CircleCheck, Factory, HandCoins, Handshake, ListTodo, PackageCheck, Sparkles, Sun, Target, Wallet } from "lucide-react";
+import { Boxes, Camera, ChevronRight, CircleCheck, HandCoins, Images, ListTodo, Package, Search, Smartphone, Target } from "lucide-react";
+import { SEDES, filtroSede } from "@/lib/sedes";
 import { requirePerfil, puede } from "@/lib/auth";
-import { S, TIPO_CAMPANA, fecha, saludo } from "@/lib/formato";
-import { Avatar, Empty } from "@/components/ui";
+import { S, TIPO_CAMPANA, dia as diaCorto, saludo } from "@/lib/formato";
+import { todas } from "@/lib/datos";
 import { Contador } from "@/components/contador";
-import { Barras, Dona } from "@/components/graficos";
+import { Barras } from "@/components/graficos";
 import { Modal } from "@/components/modal";
 import { Aviso } from "@/components/aviso";
+import { Empty } from "@/components/ui";
 import { tablero } from "@/lib/tablero";
 import { guardarMeta } from "./actions";
 
 const RANGOS = [7, 30, 60];
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+type Campana = { id: string; nombre: string; tipo: string; fecha_captura: string | null; fecha_entrega: string | null; colegios: { nombre: string } | null; alumnos: { count: number }[] };
+type PagoPendiente = { id: string; monto: number; metodo: string; pedidos: { alumnos: { nombres: string; apellidos: string } | null } | null };
 
 export default async function Inicio({ searchParams }: { searchParams: Promise<{ dias?: string; ok?: string; error?: string }> }) {
   const { dias: d, ...aviso } = await searchParams;
   const rango = RANGOS.includes(Number(d)) ? Number(d) : 7;
   const { supabase, perfil } = await requirePerfil();
   const veDinero = puede(perfil, "cobros");
+  const sencilla = perfil.preferencias.vista === "sencilla";
 
-  // Últimos 7 días (hoy incluido) en hora de Lima, para el total de hoy y el mini gráfico.
   const diaLima = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(d);
-  const dias = Array.from({ length: 7 }, (_, i) => diaLima(new Date(Date.now() - (6 - i) * 86400000)));
-  const desde = `${dias[0]}T00:00:00-05:00`;
+  const hoy = diaLima(new Date());
 
   // Si arriba se eligió una sede, el resumen es solo de esa sede.
   const sede = filtroSede(perfil.preferencias.sede);
-  let qSemana = supabase.from("pagos").select(sede ? "monto, creado_en, pedidos!inner(sede)" : "monto, creado_en").eq("estado", "confirmado").gte("creado_en", desde);
-  let qSaldos = supabase.from("pedidos_saldo").select("saldo").neq("estado", "anulado").gt("saldo", 0);
-  let qListos = supabase.from("pedidos").select("id", { count: "exact", head: true }).eq("estado", "en_impresion");
-  let qProximas = supabase
-    .from("campanas")
-    .select(sede ? "id, nombre, tipo, fecha_captura, colegios!inner(nombre, sede), alumnos(count)" : "id, nombre, tipo, fecha_captura, colegios(nombre), alumnos(count)")
-    .neq("estado", "cerrada")
-    .order("fecha_captura", { ascending: true, nullsFirst: false })
-    .limit(5);
+  let qHoy = supabase.from("pagos").select(sede ? "monto, pedidos!inner(sede)" : "monto").eq("estado", "confirmado").gte("creado_en", `${hoy}T00:00:00-05:00`);
+  let qPorVerificar = supabase.from("pagos").select(sede ? "id, monto, metodo, pedidos!inner(sede, alumnos(nombres, apellidos))" : "id, monto, metodo, pedidos(alumnos(nombres, apellidos))").eq("estado", "por_verificar").order("creado_en");
+  let qFotos = supabase.from("fotos").select(sede ? "id, campanas!inner(colegios!inner(sede))" : "id", { count: "exact", head: true }).in("estado", ["procesada", "excepcion"]);
   if (sede) {
-    qSemana = qSemana.eq("pedidos.sede", sede);
-    qSaldos = qSaldos.eq("sede", sede);
-    qListos = qListos.eq("sede", sede);
-    qProximas = qProximas.eq("colegios.sede", sede);
+    qHoy = qHoy.eq("pedidos.sede", sede);
+    qPorVerificar = qPorVerificar.eq("pedidos.sede", sede);
+    qFotos = qFotos.eq("campanas.colegios.sede", sede);
   }
-
-  const [semana, saldos, listos, porVerificar, proximas, tareas, materiales] = await Promise.all([
-    veDinero ? qSemana.returns<{ monto: number; creado_en: string }[]>() : null,
-    veDinero ? qSaldos : null,
-    qListos,
-    veDinero
-      ? supabase.from("pagos").select("id", { count: "exact", head: true }).eq("estado", "por_verificar")
-      : null,
-    qProximas.returns<{ id: string; nombre: string; tipo: string; fecha_captura: string | null; colegios: { nombre: string } | null; alumnos: { count: number }[] }[]>(),
-    supabase
-      .from("tareas")
-      .select("id, titulo, vence, colegios(nombre), oportunidad_id, colegio_id")
-      .eq("hecha", false)
-      .lte("vence", dias[6])
-      .order("vence")
-      .limit(6),
-    supabase.from("materiales").select("id, nombre, stock, minimo, unidad").eq("activo", true),
+  const [cobros, porVerificar, fotos, pedidos] = await Promise.all([
+    veDinero ? qHoy.returns<{ monto: number }[]>() : null,
+    veDinero ? qPorVerificar.returns<PagoPendiente[]>() : null,
+    qFotos,
+    todas<{ campana_id: string; estado: string; pagado: number; saldo: number }>((a, b) => {
+      let q = supabase.from("pedidos_saldo").select("campana_id, estado, pagado, saldo").neq("estado", "anulado").order("numero").range(a, b);
+      if (sede) q = q.eq("sede", sede);
+      return q.returns<{ campana_id: string; estado: string; pagado: number; saldo: number }[]>();
+    }),
   ]);
-  const bajos = (materiales.data ?? []).filter((m) => Number(m.stock) <= Number(m.minimo));
 
-  const porDia = dias.map((d) =>
-    (semana?.data ?? []).filter((p) => diaLima(new Date(p.creado_en)) === d).reduce((s, p) => s + Number(p.monto), 0),
-  );
-  const cobradoHoy = porDia[6];
-  const porCobrar = (saldos?.data ?? []).reduce((s, p) => s + Number(p.saldo), 0);
-  const conSaldo = saldos?.data?.length ?? 0;
-  const nVerificar = porVerificar?.count ?? 0;
-  const dia = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Lima" }).format(new Date());
-  const hoyTexto = dia.charAt(0).toUpperCase() + dia.slice(1);
+  const cobradoHoy = (cobros?.data ?? []).reduce((s, p) => s + Number(p.monto), 0);
+  const nPagos = cobros?.data?.length ?? 0;
+  const deudores = pedidos.filter((p) => Number(p.saldo) > 0);
+  const porCobrar = deudores.reduce((s, p) => s + Number(p.saldo), 0);
+  const listos = pedidos.filter((p) => p.estado === "en_impresion");
+  const colegiosListos = new Set(listos.map((p) => p.campana_id)).size;
+  const pendientes = porVerificar?.data ?? [];
+  const primero = pendientes[0];
+  const nombreMetodo = (m: string) => (m === "yape" ? "Yape" : m === "plin" ? "Plin" : "pago");
+  const textoPago = pendientes.length === 1 ? `1 ${nombreMetodo(primero.metodo)} por confirmar` : `${pendientes.length} pagos por confirmar`;
+  const detallePago = primero && (pendientes.length === 1
+    ? `${S(primero.monto)} de ${primero.pedidos?.alumnos?.nombres ?? ""} ${primero.pedidos?.alumnos?.apellidos.split(" ")[0] ?? ""}`
+    : `${S(pendientes.reduce((s, p) => s + Number(p.monto), 0))} en total`);
+  const nFotos = fotos.count ?? 0;
+  const largo = new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Lima" }).format(new Date()).replace(",", "");
+  const hoyTexto = largo.charAt(0).toUpperCase() + largo.slice(1);
+  const hola = `${saludo()}, ${perfil.nombre.split(" ")[0]}`;
 
-  // Vista sencilla: pensada para el abuelo. Dos números grandes y tres botones, nada más.
-  if (perfil.preferencias.vista === "sencilla") {
+  // Vista sencilla: dos números y tres botones, nada más.
+  if (sencilla) {
     return (
       <div className="simple">
-        <header className="simple-hola">
-          <h1>{saludo()}, {perfil.nombre.split(" ")[0]}</h1>
-          <p>{hoyTexto}</p>
-        </header>
-
-        {nVerificar > 0 && (
-          <Link className="simple-aviso" href="/panel/cobros#verificar">
-            <CircleAlert />
-            <span>{nVerificar === 1 ? "Llegó 1 Yape o Plin. Revísalo." : `Llegaron ${nVerificar} Yape o Plin. Revísalos.`}</span>
-            <ChevronRight />
-          </Link>
-        )}
+        <header className="simple-saludo"><p>{hoyTexto}</p><h1>{hola}</h1></header>
+        <Aviso {...aviso} />
 
         <div className="simple-numeros">
           {veDinero ? (
             <>
-              <Link href="/panel/caja">
-                <small>Hoy entró</small>
-                <b><Contador valor={cobradoHoy} soles /></b>
-              </Link>
-              <Link href="/panel/reportes#deudores">
-                <small>Falta cobrar</small>
-                <b className="debe"><Contador valor={porCobrar} soles /></b>
-              </Link>
+              <Link href="/panel/caja"><small>Hoy entró</small><b className="neutro"><Contador valor={cobradoHoy} soles /></b></Link>
+              <Link href="/panel/cobros"><small>Falta cobrar</small><b className="debe"><Contador valor={porCobrar} soles /></b></Link>
             </>
           ) : (
-            <Link href="/panel/produccion?vista=entregas">
-              <small>Listos para entregar</small>
-              <b><Contador valor={listos.count ?? 0} /></b>
-            </Link>
+            <>
+              <Link href="/panel/produccion?vista=entregas"><small>Listos para entregar</small><b className="neutro"><Contador valor={listos.length} /></b></Link>
+              <Link href="/panel/fotos"><small>Fotos por revisar</small><b className="neutro"><Contador valor={nFotos} /></b></Link>
+            </>
           )}
         </div>
 
+        {pendientes.length > 0 && (
+          <Link className="simple-aviso" href="/panel/cobros#verificar">
+            <Smartphone /><span><b>{textoPago}</b><small>{detallePago}</small></span><ChevronRight />
+          </Link>
+        )}
+
         <nav className="simple-botones" aria-label="Qué quieres hacer">
-          {veDinero && (
-            <Link className="principal" href="/panel/cobros"><HandCoins /> Cobrar un pago</Link>
-          )}
-          <Link href="/panel/buscar"><Search /> Buscar un alumno</Link>
-          <Link href="/panel/produccion?vista=entregas"><Truck /> Entregar fotos</Link>
+          {veDinero && <Link className="principal" href="/panel/cobros"><HandCoins /><span><b>Cobrar</b><small>Alguien vino a pagar</small></span><ChevronRight /></Link>}
+          <Link href="/panel/buscar"><Search /><span><b>Buscar alumno</b><small>Por nombre o código</small></span><ChevronRight /></Link>
+          <Link href="/panel/produccion?vista=entregas"><Package /><span><b>Entregar cuadros</b><small>{listos.length ? `${plural(listos.length, "listo", "listos")} para entregar` : "Todavía no hay listos"}</small></span><ChevronRight /></Link>
         </nav>
       </div>
     );
   }
 
-  // Vista completa: tablero con meta del mes, caja, cuatro tarjetas y gráficos.
-  const t = await tablero(supabase, sede, rango);
+  // Vista completa: cuatro números, lo que hay que hacer hoy, ingresos y colegios en proceso.
+  let qCampanas = supabase
+    .from("campanas")
+    .select(sede ? "id, nombre, tipo, fecha_captura, fecha_entrega, colegios!inner(nombre, sede), alumnos(count)" : "id, nombre, tipo, fecha_captura, fecha_entrega, colegios(nombre), alumnos(count)")
+    .neq("estado", "cerrada")
+    .order("fecha_entrega", { ascending: true, nullsFirst: false });
+  if (sede) qCampanas = qCampanas.eq("colegios.sede", sede);
   const esDueno = perfil.rol === "dueno";
+  const [t, { data: campanasData }, { data: tareas }, { data: materiales }] = await Promise.all([
+    tablero(supabase, sede, rango),
+    qCampanas.returns<Campana[]>(),
+    supabase.from("tareas").select("id, titulo, vence, colegios(nombre), oportunidad_id").eq("hecha", false).lte("vence", hoy).order("vence").limit(4)
+      .returns<{ id: string; titulo: string; vence: string; colegios: { nombre: string } | null; oportunidad_id: string | null }[]>(),
+    supabase.from("materiales").select("id, nombre, stock, minimo").eq("activo", true),
+  ]);
   const metasSede = esDueno ? (await supabase.from("metas").select("sede, monto").eq("mes", `${t.mes}-01`)).data ?? [] : [];
+  const campanas = campanasData ?? [];
+  const bajos = (materiales ?? []).filter((m) => Number(m.stock) <= Number(m.minimo));
+  const manana = diaLima(new Date(Date.now() + 86400000));
+  const sesiones = campanas.filter((c) => c.fecha_captura === hoy || c.fecha_captura === manana);
   const avance = t.meta > 0 ? Math.min(t.ingresosMes / t.meta, 1) : 0;
-  const nombreMes = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(new Date(`${t.mes}-15T12:00:00Z`));
-  const etiquetaDia = (dia: string) =>
-    dia === t.hoy ? "Hoy" : rango === 7
-      ? new Intl.DateTimeFormat("es-PE", { weekday: "short", timeZone: "UTC" }).format(new Date(dia + "T12:00:00Z"))
-      : `${Number(dia.slice(8))}/${Number(dia.slice(5, 7))}`;
-  const totalRango = t.serie.reduce((s, x) => s + x.monto, 0);
-  const totalDemanda = t.demanda.reduce((s, x) => s + x.n, 0);
+  const nombreMes = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" }).format(new Date(`${t.mes}-15T12:00:00Z`)).toLowerCase();
+  const etiquetaDia = (x: string) => {
+    if (x === t.hoy) return "Hoy";
+    if (rango !== 7) return `${Number(x.slice(8))}/${Number(x.slice(5, 7))}`;
+    const e = new Intl.DateTimeFormat("es-PE", { weekday: "short", timeZone: "UTC" }).format(new Date(x + "T12:00:00Z")).replace(".", "");
+    return e.charAt(0).toUpperCase() + e.slice(1);
+  };
+
+  const pendientesHoy = [
+    pendientes.length > 0 && { k: "pagos", I: Smartphone, t: textoPago, s: detallePago, href: "/panel/cobros#verificar", b: "Revisar" },
+    nFotos > 0 && { k: "fotos", I: Images, t: `Revisar ${plural(nFotos, "foto", "fotos")}`, s: "Editadas, falta tu visto bueno", href: "/panel/fotos", b: "Abrir" },
+    listos.length > 0 && { k: "entregas", I: Package, t: `Entregar ${plural(listos.length, "pedido", "pedidos")}`, s: `En ${plural(colegiosListos, "colegio", "colegios")}`, href: "/panel/produccion?vista=entregas", b: "Ver lista" },
+    ...sesiones.map((c) => ({ k: c.id, I: Camera, t: `Sesión ${c.fecha_captura === hoy ? "hoy" : "mañana"}`, s: `${c.colegios?.nombre}, ${plural(c.alumnos[0]?.count ?? 0, "alumno", "alumnos")}`, href: `/panel/campanas/${c.id}`, b: "Ver datos" })),
+    ...(tareas ?? []).map((x) => ({ k: x.id, I: ListTodo, t: x.titulo, s: `${x.colegios?.nombre ?? "Recordatorio"}${x.vence < hoy ? `, venció el ${diaCorto(x.vence)}` : ""}`, href: x.oportunidad_id ? `/panel/clientes/${x.oportunidad_id}` : "/panel/clientes?vista=tareas", b: "Abrir" })),
+    bajos.length > 0 && { k: "material", I: Boxes, t: `Comprar ${plural(bajos.length, "material", "materiales")}`, s: bajos.slice(0, 3).map((m) => m.nombre).join(", "), href: "/panel/inventario", b: "Ver stock" },
+  ].filter((x) => !!x);
 
   return (
     <>
+      <header className="pagehead">
+        <div className="pagehead-text"><h1>{hola}</h1><p>{hoyTexto}</p></div>
+        {veDinero && <div className="actions"><Link className="btn lg" href="/panel/cobros"><HandCoins className="i" /> Registrar pago</Link></div>}
+      </header>
       <Aviso {...aviso} />
-      {veDinero && nVerificar > 0 && (
-        <Link className="banner" href="/panel/cobros#verificar">
-          <CircleAlert className="i" />
-          <span><b>{nVerificar === 1 ? "Hay 1 pago de Yape o Plin" : `Hay ${nVerificar} pagos de Yape o Plin`} por confirmar.</b> Revisa el celular del negocio.</span>
-          <span className="banner-go">Revisar <ChevronRight className="i" /></span>
-        </Link>
-      )}
 
-      <div className="tab-top">
-        <section className="hero tab-hero">
-          <div className="hero-main">
-            <p className="hero-date">{hoyTexto}</p>
-            <h1>{saludo()}, {perfil.nombre.split(" ")[0]}</h1>
-            <p className="hero-sub">
-              {t.tomasHoy > 0 ? <>Hoy tienes <b>{t.tomasHoy} {t.tomasHoy === 1 ? "toma programada" : "tomas programadas"}</b></> : "Hoy no hay tomas programadas"}
-              {" · "}{t.sesiones} {t.sesiones === 1 ? "campaña en proceso" : "campañas en proceso"}
-            </p>
-            <div className="hero-actions">
-              {veDinero && (
-                <Link className="btn light" href="/panel/cobros">
-                  <HandCoins className="i" /> Registrar un pago
-                </Link>
-              )}
-              <Link className="btn glass" href="/panel/hoy">
-                <Sun className="i" /> Resumen del día
-              </Link>
-              <Link className="btn glass" href="/panel/calendario">
-                <CalendarDays className="i" /> Calendario
-              </Link>
+      <div className="cifras">
+        {veDinero && <Link href="/panel/caja"><span>Hoy entró</span><b><Contador valor={cobradoHoy} soles /></b><small>{plural(nPagos, "pago", "pagos")}</small></Link>}
+        {veDinero && <Link href="/panel/cobros"><span>Falta cobrar</span><b className="debe"><Contador valor={porCobrar} soles /></b><small>{plural(deudores.length, "pedido", "pedidos")}</small></Link>}
+        <Link href="/panel/produccion?vista=entregas"><span>Listos para entregar</span><b><Contador valor={listos.length} /></b><small>en {plural(colegiosListos, "colegio", "colegios")}</small></Link>
+        <Link href="/panel/fotos"><span>Fotos por revisar</span><b><Contador valor={nFotos} /></b><small>{t.procesados} {t.procesados === 1 ? "pedido" : "pedidos"} por imprimir</small></Link>
+      </div>
+
+      <div className={veDinero ? "inicio-dos" : undefined}>
+        <section className="card">
+          <div className="card-head"><h2>Para hoy</h2></div>
+          {pendientesHoy.length === 0 ? <Empty icon={CircleCheck} title="Todo al día">No hay nada pendiente para hoy.</Empty> : (
+            <ul className="para-hoy">
+              {pendientesHoy.map(({ k, I, t: titulo, s, href, b }) => (
+                <li key={k}><I /><div><b>{titulo}</b><small>{s}</small></div><Link className="btn secondary" href={href}>{b}</Link></li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {veDinero && (
+          <section className="card">
+            <div className="card-head">
+              <h2>Ingresos</h2>
+              <nav className="segmented" aria-label="Rango de días">
+                {RANGOS.map((r) => <Link key={r} href={`/panel?dias=${r}`} scroll={false} aria-current={r === rango ? "true" : undefined}><span>{r} días</span></Link>)}
+              </nav>
             </div>
-          </div>
-          {veDinero && (
-            <div className="meta-box">
-              <div className="meta-anillo" style={{ "--p": avance } as React.CSSProperties} role="img" aria-label={`Meta del mes al ${Math.round(avance * 100)}%`}>
-                <svg viewBox="0 0 100 100" aria-hidden>
-                  <circle cx="50" cy="50" r="42" className="meta-fondo" />
-                  <circle cx="50" cy="50" r="42" className="meta-arco" pathLength={100} strokeDasharray={`${avance * 100} 100`} transform="rotate(-90 50 50)" />
-                </svg>
-                <span><b>{t.meta > 0 ? `${Math.round(avance * 100)}%` : "—"}</b><small>de la meta</small></span>
-              </div>
-              <div className="meta-txt">
-                <div className="hero-label">Meta de {nombreMes}</div>
-                <div className="meta-val">{t.meta > 0 ? S(t.meta) : "Sin meta"}</div>
-                <div className="hero-sub">
-                  {t.meta === 0 ? "Fija una meta para ver el avance" : t.ingresosMes >= t.meta ? "¡Meta cumplida!" : `Faltan ${S(t.meta - t.ingresosMes)}`}
+            <div className="card-body">
+              <p className="ingresos-total"><b>{S(t.serie.reduce((s, x) => s + x.monto, 0))}</b> en {rango} días</p>
+              <Barras
+                grupos={t.serie.map((x) => ({ etiqueta: etiquetaDia(x.dia), valores: [x.monto] }))}
+                series={["Cobrado"]} resaltar={t.serie.length - 1} alto={170}
+                etiquetaCada={rango === 7 ? 1 : rango === 30 ? 5 : 10}
+              />
+              <div className="meta-mes">
+                <div>
+                  <span>Meta de {nombreMes}</span>
+                  <b>{t.meta > 0 ? `${S(t.ingresosMes)} de ${S(t.meta)}` : `${S(t.ingresosMes)}, sin meta`}</b>
                 </div>
                 {esDueno && (
-                  <Modal variant="secondary" label={t.meta > 0 ? "Cambiar meta" : "Fijar meta"} title={`Meta de ventas de ${nombreMes}`} icon={<Target className="i" />}>
+                  <Modal variant="secondary" label={t.meta > 0 ? "Cambiar" : "Fijar meta"} title={`Meta de ventas de ${nombreMes}`} icon={<Target className="i" />}>
                     <form action={guardarMeta} className="form">
                       <input type="hidden" name="mes" value={t.mes} />
-                      <p className="muted-text">Cuánto quieres cobrar este mes en cada sede. El tablero suma las sedes.</p>
+                      <p className="muted-text">Cuánto quieres cobrar este mes en cada sede.</p>
                       {SEDES.map(([id, nombre]) => (
                         <label key={id} className="field">
                           <span>{nombre}</span>
@@ -197,204 +204,38 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                     </form>
                   </Modal>
                 )}
+                {t.meta > 0 && <div className="progress" role="img" aria-label={`Meta al ${Math.round(avance * 100)}%`}><span style={{ width: `${avance * 100}%` }} /></div>}
               </div>
             </div>
-          )}
-          <Sparkles className="hero-deco" aria-hidden />
-        </section>
-
-        {veDinero && (
-          <Link className="card caja-turno" href="/panel/caja">
-            <div className="caja-head">
-              <span className="caja-ico"><Wallet className="i" /></span>
-              <div><b>Caja de hoy</b><small>{sede ? "Sede elegida" : "Las tres sedes"}</small></div>
-              <span className={`badge ${t.caja.cerrada ? "b-good" : "b-info"}`}>{t.caja.cerrada ? "Cerrada" : "Abierta"}</span>
-            </div>
-            <div className="caja-neto"><Contador valor={t.caja.ingresos - t.caja.egresos} soles /><small>neto del día</small></div>
-            <dl className="caja-filas">
-              <div><dt>Entró</dt><dd className="pos">{S(t.caja.ingresos)}</dd></div>
-              <div><dt>Salió</dt><dd className="neg">{S(t.caja.egresos)}</dd></div>
-              <div><dt>Efectivo</dt><dd>{S(t.caja.efectivo)}</dd></div>
-              <div><dt>Yape, Plin y otros</dt><dd>{S(t.caja.digital)}</dd></div>
-            </dl>
-            <span className="caja-go">Abrir caja <ChevronRight className="i" /></span>
-          </Link>
+          </section>
         )}
       </div>
 
-      <div className="tcards">
-        {veDinero && (
-          <Link className="tcard" data-modulo="cobros" href="/panel/reportes">
-            <span className="tcard-ico"><HandCoins /></span>
-            <span className="tcard-q">Ingresos del mes</span>
-            <span className="tcard-v"><Contador valor={t.ingresosMes} soles /></span>
-            <span className="tcard-s">
-              {t.variacion === null ? "Sin datos del mes pasado" : (
-                <>{t.variacion >= 0 ? <ArrowUpRight className="i" /> : <ArrowDownRight className="i" />}{Math.abs(Math.round(t.variacion))}% vs. el mes pasado</>
-              )}
-            </span>
-          </Link>
-        )}
-        <Link className="tcard" data-modulo="clientes" href="/panel/calendario">
-          <span className="tcard-ico"><Camera /></span>
-          <span className="tcard-q">Sesiones en proceso</span>
-          <span className="tcard-v"><Contador valor={t.sesiones} /></span>
-          <span className="tcard-s">{t.tomasHoy} {t.tomasHoy === 1 ? "toma hoy" : "tomas hoy"}</span>
-        </Link>
-        <Link className="tcard" data-modulo="produccion" href="/panel/produccion">
-          <span className="tcard-ico"><PackageCheck /></span>
-          <span className="tcard-q">Laboratorio</span>
-          <span className="tcard-v"><Contador valor={t.procesados + t.paraEntregar} /></span>
-          <span className="tcard-s">{t.procesados} por imprimir · {t.paraEntregar} por entregar</span>
-        </Link>
-        {veDinero && (
-          <Link className="tcard" data-modulo="inventario" href="/panel/reportes#deudores">
-            <span className="tcard-ico"><Wallet /></span>
-            <span className="tcard-q">Saldos por cobrar</span>
-            <span className="tcard-v"><Contador valor={t.porCobrar} soles /></span>
-            <span className="tcard-s">{t.conSaldo} {t.conSaldo === 1 ? "pedido con saldo" : "pedidos con saldo"}</span>
-          </Link>
-        )}
-      </div>
-
-      <div className="grid-2 tab-graficos">
-        {veDinero && (
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2>Evolución de ingresos</h2>
-                <p>{S(totalRango)} cobrados en {rango} días</p>
-              </div>
-              <nav className="segmented" aria-label="Rango de días">
-                {RANGOS.map((r) => (
-                  <Link key={r} href={`/panel?dias=${r}`} scroll={false} aria-current={r === rango ? "true" : undefined}><span>{r} días</span></Link>
-                ))}
-              </nav>
-            </div>
-            <div className="card-body">
-            <Barras
-              grupos={t.serie.map((x) => ({ etiqueta: etiquetaDia(x.dia), valores: [x.monto] }))}
-              series={["Cobrado"]}
-              resaltar={t.serie.length - 1}
-              meta={t.metaDiaria > 0 ? { valor: t.metaDiaria, texto: "Meta diaria" } : undefined}
-              etiquetaCada={rango === 7 ? 1 : rango === 30 ? 5 : 10}
-            />
-            </div>
+      <section className="card">
+        <div className="card-head"><h2>Colegios en proceso</h2><Link className="enlace" href="/panel/colegios">Ver todos</Link></div>
+        {campanas.length === 0 ? <Empty icon={Camera} title="Sin campañas abiertas">Crea una campaña desde la ficha de un colegio.</Empty> : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Colegio</th><th>Alumnos</th>{veDinero && <th>Pagado</th>}<th>Avance de entrega</th><th>Entrega</th></tr></thead>
+              <tbody>
+                {campanas.slice(0, 8).map((c) => {
+                  const suyos = pedidos.filter((p) => p.campana_id === c.id);
+                  const hecho = suyos.length ? suyos.filter((p) => p.estado === "entregado").length / suyos.length : 0;
+                  return (
+                    <tr key={c.id}>
+                      <td><Link className="celda-link" href={`/panel/campanas/${c.id}`}><b>{c.colegios?.nombre}</b><small>{c.nombre || TIPO_CAMPANA[c.tipo]}</small></Link></td>
+                      <td>{c.alumnos[0]?.count ?? 0}</td>
+                      {veDinero && <td>{S(suyos.reduce((s, p) => s + Number(p.pagado), 0))}</td>}
+                      <td><div className="progress-row"><div className="progress"><span style={{ width: `${hecho * 100}%` }} /></div><small>{Math.round(hecho * 100)}%</small></div></td>
+                      <td>{c.fecha_entrega ? diaCorto(c.fecha_entrega) : "Sin fecha"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h2>Demanda por tipo</h2>
-              <p>Pedidos de los últimos 90 días</p>
-            </div>
-          </div>
-          <div className="card-body">
-          <Dona
-            partes={t.demanda.map((x) => ({ nombre: TIPO_CAMPANA[x.tipo] ?? "Otro", valor: x.n }))}
-            centro={{ valor: String(totalDemanda), texto: "pedidos" }}
-            formato="num"
-          />
-          </div>
-        </div>
-      </div>
-
-      <div className="grid-2">
-      <div className="card">
-        <div className="card-head">
-          <div>
-            <h2>Próximas sesiones</h2>
-            <p>Campañas abiertas ordenadas por día de toma</p>
-          </div>
-          <Link className="btn secondary sm" href="/panel/colegios">Ver colegios</Link>
-        </div>
-        {(proximas.data ?? []).length === 0 ? (
-          <Empty icon={CalendarDays} title="Sin campañas abiertas">Crea una campaña desde la ficha de un colegio.</Empty>
-        ) : (
-          <div className="list">
-            {(proximas.data ?? []).map((c) => {
-              const colegio = c.colegios as unknown as { nombre: string } | null;
-              const n = (c.alumnos as unknown as { count: number }[])[0]?.count ?? 0;
-              return (
-                <Link className="item" key={c.id} href={`/panel/campanas/${c.id}`}>
-                  <div className="main">
-                    <Avatar name={colegio?.nombre ?? c.nombre} square />
-                    <div>
-                      <div className="title">{colegio?.nombre}</div>
-                      <div className="meta">{c.nombre} · {TIPO_CAMPANA[c.tipo]} · {n} alumnos</div>
-                    </div>
-                  </div>
-                  <div className="end">
-                    {c.fecha_captura ? (
-                      <span className="badge b-info">{fecha(c.fecha_captura + "T12:00:00-05:00")}</span>
-                    ) : (
-                      <span className="badge b-warn">Sin fecha</span>
-                    )}
-                    <ChevronRight className="i chev" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <div className="card-head">
-          <div>
-            <h2>Pendientes de hoy</h2>
-            <p>Recordatorios y materiales por comprar</p>
-          </div>
-        </div>
-        {(tareas.data ?? []).length === 0 && bajos.length === 0 ? (
-          <Empty icon={CircleCheck} title="Todo al día">No hay recordatorios vencidos ni materiales por agotarse.</Empty>
-        ) : (
-          <div className="list">
-            {(tareas.data ?? []).map((t) => (
-              <Link className="item" key={t.id} href={t.oportunidad_id ? `/panel/clientes/${t.oportunidad_id}` : "/panel/clientes?vista=tareas"}>
-                <div className="main">
-                  <span className="dot-ico"><ListTodo className="i" /></span>
-                  <div>
-                    <div className="title">{t.titulo}</div>
-                    <div className="meta">{(t.colegios as unknown as { nombre: string } | null)?.nombre ?? "Recordatorio"}</div>
-                  </div>
-                </div>
-                <div className="end"><span className={`badge ${t.vence < dias[6] ? "b-bad" : "b-warn"}`}>{t.vence < dias[6] ? "Vencido" : "Hoy"}</span></div>
-              </Link>
-            ))}
-            {bajos.slice(0, 4).map((m) => (
-              <Link className="item" key={m.id} href="/panel/inventario">
-                <div className="main">
-                  <span className="dot-ico warn"><Boxes className="i" /></span>
-                  <div>
-                    <div className="title">Comprar {m.nombre}</div>
-                    <div className="meta">Quedan {Number(m.stock)} {m.unidad}</div>
-                  </div>
-                </div>
-                <div className="end"><span className="badge b-warn">Stock bajo</span></div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-      </div>
-
-      <div className="quick">
-        <Link href="/panel/clientes">
-          <span className="ico"><Handshake /></span>
-          <span><b>Clientes</b><span>Colegios por conseguir</span></span>
-        </Link>
-        <Link href="/panel/produccion">
-          <span className="ico"><Factory /></span>
-          <span><b>Producción</b><span>Qué falta editar, imprimir y entregar</span></span>
-        </Link>
-        {veDinero && (
-          <Link href="/panel/cobros">
-            <span className="ico"><Wallet /></span>
-            <span><b>Cobros</b><span>Quién pagó y quién debe</span></span>
-          </Link>
-        )}
-      </div>
+      </section>
     </>
   );
 }

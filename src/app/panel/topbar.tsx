@@ -5,10 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { OPCIONES, type Preferencias } from "@/lib/preferencias";
 import { guardarPreferencias } from "./actions";
-import { Boxes, HandCoins, Handshake, ListTodo, MapPin, Package, Plus, Receipt, School, Search, Settings } from "lucide-react";
+import { Marca } from "@/components/marca";
+import { salir } from "../login/actions";
+import { Boxes, HandCoins, Handshake, ListTodo, LogOut, Package, Plus, Receipt, School, Search, Settings } from "lucide-react";
 
 // Barra superior: búsqueda en todo el sistema (atajo "/"), menú Nuevo y acceso a Ajustes.
-export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean; catalogo: boolean; clientes: boolean; prefs: Preferencias }) {
+export function Topbar({ cobros, catalogo, clientes, prefs, nombre }: { cobros: boolean; catalogo: boolean; clientes: boolean; prefs: Preferencias; nombre: string }) {
   const router = useRouter();
   const [sencilla, setSencilla] = useState(prefs.vista === "sencilla");
   const [, start] = useTransition();
@@ -45,9 +47,10 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
     }, 250);
   };
   const menu = useRef<HTMLDivElement>(null);
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState<"" | "nuevo" | "cuenta">("");
+  const iniciales = nombre.split(/\s+/).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
 
-  useEffect(() => setAbierto(false), [ruta]);
+  useEffect(() => setAbierto(""), [ruta]);
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
@@ -56,10 +59,10 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
         e.preventDefault();
         input.current?.focus();
       }
-      if (e.key === "Escape") setAbierto(false);
+      if (e.key === "Escape") setAbierto("");
     };
     const fuera = (e: MouseEvent) => {
-      if (menu.current && !menu.current.contains(e.target as Node)) setAbierto(false);
+      if (menu.current && !menu.current.contains(e.target as Node)) setAbierto("");
     };
     addEventListener("keydown", tecla);
     addEventListener("mousedown", fuera);
@@ -70,7 +73,8 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
   }, []);
 
   return (
-    <div className="topbar">
+    <div className="topbar" data-inicio={ruta === "/panel" || undefined}>
+      <Link href="/panel" className="logo logo-movil"><Marca /><b>FOTOS JEFFERSON</b></Link>
       <form
         className="topsearch"
         role="search"
@@ -86,28 +90,23 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
           defaultValue={ruta === "/panel/buscar" ? params.get("q") ?? "" : ""}
           onChange={(e) => buscarVivo(e.target.value)}
           autoComplete="off"
-          placeholder="Buscar alumno, código o colegio"
+          placeholder="Buscar alumno, colegio o boleta"
           aria-label="Buscar en todo el sistema"
         />
         <kbd>/</kbd>
       </form>
       <div className="topactions">
         <label className="sede-pick" title="Ver solo una sede">
-          <MapPin className="i" />
           <select value={sede} onChange={(e) => cambiarSede(e.target.value as Preferencias["sede"])} aria-label="Sede">
             {OPCIONES.sede.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
           </select>
         </label>
-        <button type="button" className="switch" role="switch" aria-checked={sencilla} onClick={cambiarVista} title="Vista sencilla: solo lo esencial, con botones grandes">
-          <span className="track"><span className="thumb" /></span>
-          <span className="hide-sm">Vista sencilla</span>
-          <span className="only-sm">Simple</span>
-        </button>
-        <div className="menu-wrap" ref={menu}>
-          <button type="button" className="btn" aria-expanded={abierto} aria-haspopup="menu" onClick={() => setAbierto((v) => !v)}>
+        <div className="menus" ref={menu}>
+        <div className="menu-wrap menu-nuevo">
+          <button type="button" className="btn secondary" aria-expanded={abierto === "nuevo"} aria-haspopup="menu" aria-label="Nuevo" onClick={() => setAbierto((v) => (v === "nuevo" ? "" : "nuevo"))}>
             <Plus className="i" /> <span className="hide-sm">Nuevo</span>
           </button>
-          <div className="menu" role="menu" data-open={abierto || undefined}>
+          <div className="menu" role="menu" data-open={abierto === "nuevo" || undefined}>
             {clientes && (
               <>
                 <Link role="menuitem" href="/panel/clientes?nuevo=oportunidad">
@@ -148,9 +147,18 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
             )}
           </div>
         </div>
-        <Link href="/panel/ajustes" className="icon-btn lg" aria-label="Ajustes" title="Ajustes" aria-current={ruta === "/panel/ajustes" ? "page" : undefined}>
-          <Settings className="i" />
-        </Link>
+        <div className="menu-wrap">
+          <button type="button" className="cuenta" aria-expanded={abierto === "cuenta"} aria-haspopup="menu" aria-label="Tu cuenta" title={nombre} onClick={() => setAbierto((v) => (v === "cuenta" ? "" : "cuenta"))}>{iniciales}</button>
+          <div className="menu menu-cuenta" role="menu" data-open={abierto === "cuenta" || undefined}>
+            <p>{nombre}</p>
+            <button type="button" role="menuitemcheckbox" aria-checked={sencilla} onClick={cambiarVista}>
+              <span className="switch" aria-hidden><span className="thumb" /></span> Vista sencilla
+            </button>
+            <Link role="menuitem" href="/panel/ajustes"><Settings className="i" /> Ajustes</Link>
+            <form action={salir}><button type="submit" role="menuitem"><LogOut className="i" /> Cerrar sesión</button></form>
+          </div>
+        </div>
+        </div>
       </div>
     </div>
   );

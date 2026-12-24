@@ -1,47 +1,58 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 
 // Piezas de la vista sencilla: pensadas como una app de celular, con letra grande y una cosa por fila.
 
 export function SimpleTitulo({ titulo, volver, sub }: { titulo: string; volver?: { href: string; texto: string }; sub?: string }) {
   return (
     <header className="simple-hola">
-      {volver && <Link className="simple-volver" href={volver.href}><ChevronLeft /> {volver.texto}</Link>}
-      <h1>{titulo}</h1>
-      {sub && <p>{sub}</p>}
+      {volver && <Link className="simple-volver" href={volver.href} aria-label={`Volver a ${volver.texto}`} title={volver.texto}><ArrowLeft /></Link>}
+      <div>
+        <h1>{titulo}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
     </header>
   );
 }
 
-export type Fila = { key: string; titulo: string; sub?: string; valor?: string; tono?: "bien" | "debe" | "suave"; href?: string; avatar?: string };
+export type Fila = {
+  key: string; titulo: string; sub?: string; valor?: string; tono?: "bien" | "debe" | "suave"; href?: string;
+  /** Nombre para las iniciales cuando no hay foto. */
+  avatar?: string; foto?: string;
+  /** Avance de 0 a 1: dibuja una barra bajo el texto. */
+  avance?: number;
+};
 
-// Círculo de color con iniciales: el mismo nombre siempre da el mismo color.
-export function SimpleAvatar({ nombre }: { nombre: string }) {
+// Foto del alumno; si aún no hay, sus iniciales.
+export function SimpleAvatar({ nombre, foto }: { nombre: string; foto?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (foto) return <span className="simple-av con-foto"><img src={foto} alt="" loading="lazy" /></span>;
   const limpio = nombre.replace(/^(I\.?E\.?P?\.?|Colegio)\s+/i, "").replace(/^N\.?\s*[°º]\s*\d+\s*/i, "").replace(/[,.]/g, " ");
   const partes = limpio.split(/\s+/).filter(Boolean);
-  const ini = ((partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "")).toUpperCase();
-  let h = 0;
-  for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return <span className="simple-av" style={{ "--h": h } as React.CSSProperties} aria-hidden>{ini}</span>;
+  return <span className="simple-av" aria-hidden>{((partes[0]?.[0] ?? "") + (partes[1]?.[0] ?? "")).toUpperCase()}</span>;
 }
 
 export function SimpleLista({ filas, vacio }: { filas: Fila[]; vacio: string }) {
   if (filas.length === 0) return <p className="simple-vacio">{vacio}</p>;
   return (
     <div className="simple-lista">
-      {filas.map((f, i) => {
+      {filas.map((f) => {
         const dentro = (
           <>
-            {f.avatar && <SimpleAvatar nombre={f.avatar} />}
-            <span className="quien"><b>{f.titulo}</b>{f.sub && <small>{f.sub}</small>}</span>
+            {(f.avatar || f.foto) && <SimpleAvatar nombre={f.avatar ?? f.titulo} foto={f.foto} />}
+            <span className="quien">
+              <b>{f.titulo}</b>
+              {f.sub && <small>{f.sub}</small>}
+              {f.avance !== undefined && <span className="progress"><span style={{ width: `${Math.round(f.avance * 100)}%` }} /></span>}
+            </span>
             {f.valor && <span className={`valor ${f.tono ?? ""}`}>{f.valor}</span>}
-            {f.href && <ChevronRight className="flecha" />}
+            {f.href && f.avance === undefined && <ChevronRight className="flecha" />}
           </>
         );
         return f.href ? (
-          <Link key={f.key} className="simple-item" href={f.href} style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>{dentro}</Link>
+          <Link key={f.key} className="simple-item" href={f.href}>{dentro}</Link>
         ) : (
-          <div key={f.key} className="simple-item" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>{dentro}</div>
+          <div key={f.key} className="simple-item">{dentro}</div>
         );
       })}
     </div>

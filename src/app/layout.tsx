@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/hanken-grotesk";
 import "./globals.css";
-
-// Fuente servida desde la propia web (sin esperar a Google en cada carga).
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap", variable: "--font-inter" });
+import "./empresa.css";
 
 export const metadata: Metadata = {
-  title: "Fotos Jefferson",
+  title: "FOTOS JEFFERSON",
   description: "Fotografía escolar en Nauta e Iquitos: promociones, graduaciones y carnets.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={inter.variable}>
+    <html lang="es">
       <body>{children}</body>
     </html>
   );

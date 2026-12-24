@@ -1,4 +1,4 @@
-import { Check, Download, Hourglass, ImageOff, Palette, RotateCcw, X } from "lucide-react";
+import { Check, Hourglass, ImageOff, ImageUp, Palette } from "lucide-react";
 import { requirePerfil } from "@/lib/auth";
 import { Aviso } from "@/components/aviso";
 import { Modal } from "@/components/modal";
@@ -6,8 +6,9 @@ import { Empty, PageHeader, Tabs } from "@/components/ui";
 import { salon } from "@/lib/datos";
 import { revisarFotos, guardarFondo } from "../acciones-fotos";
 import { Refrescar } from "@/components/refrescar";
+import { Revisor, type FotoRevision } from "./revisor";
 import { ElegirCampana, SubirFotos } from "./subir";
-import { SimpleNumeros, SimpleTitulo } from "@/components/simple";
+import { SimpleTitulo } from "@/components/simple";
 
 const VISTAS = {
   revisar: { label: "Por revisar", estados: ["procesada", "excepcion"] },
@@ -17,8 +18,8 @@ const VISTAS = {
 } as const;
 type Vista = keyof typeof VISTAS;
 
-const SEMAFORO: Record<string, [string, string]> = {
-  verde: ["Lista", "b-good"], amarillo: ["Revisar", "b-warn"], rojo: ["Problema", "b-bad"],
+const SEMAFORO: Record<string, [string, FotoRevision["tono"]]> = {
+  verde: ["Lista para imprimir", "bien"], amarillo: ["Mirar con cuidado", "mirar"], rojo: ["Tiene un problema", "mal"],
 };
 
 type Foto = {
@@ -26,20 +27,6 @@ type Foto = {
   qa: { semaforo?: string; alertas?: string[]; salidas?: Record<string, string> } | null;
   alumnos: { codigo: string; nombres: string; apellidos: string; grado: string | null; seccion: string | null } | null;
 };
-
-// Un formulario por botón: la acción va en un campo oculto y no depende de qué botón envió el formulario.
-function AccionFoto({ id, volver, accion, className, titulo, children }: {
-  id: string; volver: string; accion: string; className: string; titulo?: string; children: React.ReactNode;
-}) {
-  return (
-    <form action={revisarFotos}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="volver" value={volver} />
-      <input type="hidden" name="accion" value={accion} />
-      <button className={className} type="submit" aria-label={titulo} title={titulo}>{children}</button>
-    </form>
-  );
-}
 
 const aHex = (rgb: string) => "#" + rgb.split(",").map((n) => Number(n).toString(16).padStart(2, "0")).join("");
 
@@ -57,7 +44,7 @@ export default async function Fotos({ searchParams }: { searchParams: Promise<{ 
   if (!campana) {
     return (
       <>
-        <PageHeader modulo="fotos" title="Fotos" />
+        <PageHeader title="Fotos" />
         <div className="card"><Empty icon={ImageOff} title="Primero crea una campaña">Las fotos se suben dentro de una campaña de un colegio.</Empty></div>
       </>
     );
@@ -100,62 +87,48 @@ export default async function Fotos({ searchParams }: { searchParams: Promise<{ 
   const verdes = fotos.filter((f) => f.estado === "procesada" && f.qa?.semaforo === "verde").map((f) => f.id);
   const volver = `/panel/fotos?campana=${campana.id}&ver=${ver}`;
   const fondo = campana.fondo_rgb ?? "107,201,237";
+  const colegio = campana.colegios?.nombre ?? "";
+  const revision: FotoRevision[] = fotos.map((f) => {
+    const a = f.alumnos;
+    const [texto, tono] = f.estado === "aprobada" ? ["Aprobada", "bien" as const] : f.estado === "rechazada" ? ["Descartada", "" as const]
+      : SEMAFORO[f.qa?.semaforo ?? ""] ?? (f.estado === "excepcion" ? ["Tiene un problema", "mal" as const] : ["", "" as const]);
+    return {
+      id: f.id, estado: f.estado, texto, tono, url: (f.ruta_vista && firmadas.get(f.ruta_vista)) || undefined,
+      nombre: a ? `${a.nombres} ${a.apellidos}` : "Sin alumno asignado",
+      detalle: [a && salon(a), f.producto.split(",").map((m) => m.replace("x", " × ")).join(" y "), a?.codigo].filter(Boolean).join(", "),
+      alertas: f.qa?.alertas?.length ? f.qa.alertas : f.estado === "excepcion" && f.motivo_excepcion ? [f.motivo_excepcion] : [],
+      salidas: Object.entries(f.qa?.salidas ?? {}).flatMap(([medida, ruta]) => (firmadas.get(ruta) ? [{ medida, url: firmadas.get(ruta)! }] : [])),
+    };
+  });
+  const elegir = <ElegirCampana actual={campana.id} ver={ver} campanas={lista.map((c) => ({ id: c.id, texto: `${c.colegios?.nombre ?? ""}, ${c.nombre}` }))} />;
+  const pestanas = <Tabs items={(Object.keys(VISTAS) as Vista[]).map((k) => ({ href: `/panel/fotos?campana=${campana.id}&ver=${k}`, label: VISTAS[k].label, count: n[k], active: k === ver }))} />;
+  const aprobarTodas = ver === "revisar" && verdes.length > 1 && (
+    <form action={revisarFotos}>
+      <input type="hidden" name="accion" value="aprobar" />
+      <input type="hidden" name="volver" value={volver} />
+      {verdes.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
+      <button className="btn secondary" type="submit"><Check className="i" /> Aprobar las {verdes.length} listas</button>
+    </form>
+  );
+  const revisor = revision.length === 0 ? (
+    <div className="card">
+      <Empty icon={ver === "cola" ? Hourglass : ImageOff} title={ver === "revisar" ? "Nada por revisar" : ver === "cola" ? "No hay fotos en edición" : "Sin fotos aquí"}>
+        {ver === "revisar" ? "Cuando el motor termine una foto, aparece aquí." : null}
+      </Empty>
+    </div>
+  ) : <Revisor key={ver + campana.id} fotos={revision} volver={volver} />;
 
-  // Vista sencilla: mirar cada foto y decir si está bien o no; subir y ajustar queda en la vista completa.
+  // Vista sencilla: mirar cada foto y decidir; subir y ajustar queda en la vista completa.
   if (perfil.preferencias.vista === "sencilla") {
     return (
-      <div className="simple">
+      <div className="simple ancho">
         <Refrescar activo={n.cola > 0} />
-        <SimpleTitulo titulo="Fotos" sub={`${campana.colegios?.nombre ?? ""} · ${campana.nombre}`} />
+        <SimpleTitulo titulo="Revisar fotos" volver={{ href: "/panel/mas", texto: "Más" }} sub={`${colegio}, ${campana.nombre}`} />
         <Aviso {...aviso} />
-        <div className="simple-campana">
-          <ElegirCampana actual={campana.id} ver={ver} campanas={lista.map((c) => ({ id: c.id, texto: `${c.colegios?.nombre ?? ""} · ${c.nombre}` }))} />
-        </div>
-        <SimpleNumeros items={[
-          { texto: "Por mirar", valor: String(n.revisar), tono: n.revisar ? "debe" : "bien", href: `/panel/fotos?campana=${campana.id}&ver=revisar` },
-          { texto: "Editándose", valor: String(n.cola), href: `/panel/fotos?campana=${campana.id}&ver=cola` },
-          { texto: "Ya aprobadas", valor: String(n.aprobadas), tono: "bien", href: `/panel/fotos?campana=${campana.id}&ver=aprobadas` },
-        ]} />
-        {ver === "revisar" && verdes.length > 1 && (
-          <form action={revisarFotos}>
-            <input type="hidden" name="accion" value="aprobar" />
-            <input type="hidden" name="volver" value={volver} />
-            {verdes.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
-            <div className="simple-acciones"><button className="btn" type="submit"><Check className="i" /> Aprobar las {verdes.length} que salieron bien</button></div>
-          </form>
-        )}
-        <h2 className="simple-sub">{VISTAS[ver].label}</h2>
-        {fotos.length === 0 ? <p className="simple-vacio">{ver === "revisar" ? "No hay fotos por mirar." : "No hay fotos aquí."}</p> : (
-          <div className="fotos-grid simple-fotos">
-            {fotos.map((f) => {
-              const vista = f.ruta_vista ? firmadas.get(f.ruta_vista) : null;
-              const a = f.alumnos;
-              const alertas = [...(f.qa?.alertas ?? []), ...(f.estado === "excepcion" && f.motivo_excepcion && !f.qa?.alertas?.length ? [f.motivo_excepcion] : [])];
-              return (
-                <article key={f.id} className={`foto foto-${f.qa?.semaforo ?? f.estado}`}>
-                  <div className="foto-img">
-                    {vista ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={vista} alt={a ? `${a.nombres} ${a.apellidos}` : "Foto"} loading="lazy" />
-                    ) : (
-                      <div className="foto-espera"><Hourglass className="i" />{f.estado === "procesando" ? "Editando…" : "En cola"}</div>
-                    )}
-                  </div>
-                  <div className="foto-info">
-                    <b>{a ? `${a.apellidos}, ${a.nombres}` : "Sin alumno"}</b>
-                    {alertas.length > 0 && <small className="late">{alertas.join(" · ")}</small>}
-                  </div>
-                  {(f.estado === "procesada" || f.estado === "excepcion") && (
-                    <div className="foto-acciones simple-si-no">
-                      <AccionFoto id={f.id} volver={volver} accion="aprobar" className="btn"><Check className="i" /> Está bien</AccionFoto>
-                      <AccionFoto id={f.id} volver={volver} accion="rechazar" className="btn secondary"><X className="i" /> No sirve</AccionFoto>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
+        {lista.length > 1 && elegir}
+        {pestanas}
+        {revisor}
+        {aprobarTodas}
       </div>
     );
   }
@@ -164,110 +137,31 @@ export default async function Fotos({ searchParams }: { searchParams: Promise<{ 
     <>
       <Refrescar activo={n.cola > 0} />
       <PageHeader
-        modulo="fotos"
         title="Fotos"
-        subtitle="Sube las fotos; el motor del estudio las edita solo. Aquí apruebas las que quedaron bien."
         actions={
-          <Modal label="Color de fondo" title="Color del fondo liso" icon={<Palette className="i" />} variant="secondary">
-            <form action={guardarFondo} className="form">
-              <input type="hidden" name="campana_id" value={campana.id} />
-              <input type="hidden" name="volver" value={volver} />
-              <p className="muted-text">El motor pinta este color detrás de cada alumno en <b>{campana.nombre}</b>. Solo cambia las fotos que se procesen desde ahora.</p>
-              <label className="field fondo-campo">
-                Color
-                <input type="color" name="color" defaultValue={aHex(fondo)} />
-              </label>
-              <div className="form-foot"><button className="btn" type="submit">Guardar color</button></div>
-            </form>
-          </Modal>
+          <>
+            {aprobarTodas}
+            <Modal label="Color de fondo" title="Color del fondo liso" icon={<Palette className="i" />} variant="secondary">
+              <form action={guardarFondo} className="form">
+                <input type="hidden" name="campana_id" value={campana.id} />
+                <input type="hidden" name="volver" value={volver} />
+                <p className="muted-text">El motor pinta este color detrás de cada alumno en <b>{campana.nombre}</b>. Solo cambia las fotos que se procesen desde ahora.</p>
+                <label className="field fondo-campo">
+                  Color
+                  <input type="color" name="color" defaultValue={aHex(fondo)} />
+                </label>
+                <div className="form-foot"><button className="btn" type="submit">Guardar color</button></div>
+              </form>
+            </Modal>
+            <Modal label="Subir fotos" title={`Subir fotos de ${colegio}`} icon={<ImageUp className="i" />}>
+              <SubirFotos campanaId={campana.id} alumnos={alumnos ?? []} medidas={opciones} />
+            </Modal>
+          </>
         }
       />
       <Aviso {...aviso} />
-
-      <div className="fotos-top">
-        <div className="card fotos-campana">
-          <span className="muted-text">Campaña</span>
-          <ElegirCampana
-            actual={campana.id}
-            ver={ver}
-            campanas={lista.map((c) => ({ id: c.id, texto: `${c.colegios?.nombre ?? ""} · ${c.nombre}` }))}
-          />
-          <div className="fondo-muestra"><span style={{ background: `rgb(${fondo})` }} /> Fondo de esta campaña</div>
-        </div>
-        <div className="card fotos-subir">
-          <SubirFotos campanaId={campana.id} alumnos={alumnos ?? []} medidas={opciones} />
-        </div>
-      </div>
-
-      <Tabs items={(Object.keys(VISTAS) as Vista[]).map((k) => ({ href: `/panel/fotos?campana=${campana.id}&ver=${k}`, label: VISTAS[k].label, count: n[k], active: k === ver }))} />
-
-      {ver === "revisar" && verdes.length > 1 && (
-        <form action={revisarFotos} className="fotos-masivo">
-          <input type="hidden" name="accion" value="aprobar" />
-          <input type="hidden" name="volver" value={volver} />
-          {verdes.map((id) => <input key={id} type="hidden" name="id" value={id} />)}
-          <span><b>{verdes.length}</b> fotos salieron en verde.</span>
-          <button className="btn sm" type="submit"><Check className="i" /> Aprobar todas las verdes</button>
-        </form>
-      )}
-
-      {fotos.length === 0 ? (
-        <div className="card">
-          <Empty icon={ver === "cola" ? Hourglass : ImageOff} title={ver === "revisar" ? "Nada por revisar" : ver === "cola" ? "No hay fotos en edición" : "Sin fotos aquí"}>
-            {ver === "revisar" ? "Cuando el motor termine una foto, aparece aquí." : null}
-          </Empty>
-        </div>
-      ) : (
-        <div className="fotos-grid">
-          {fotos.map((f) => {
-            const [sem, cls] = SEMAFORO[f.qa?.semaforo ?? ""] ?? (f.estado === "excepcion" ? ["Problema", "b-bad"] : ["", ""]);
-            const alertas = [...(f.qa?.alertas ?? []), ...(f.estado === "excepcion" && f.motivo_excepcion && !f.qa?.alertas?.length ? [f.motivo_excepcion] : [])];
-            const vista = f.ruta_vista ? firmadas.get(f.ruta_vista) : null;
-            const a = f.alumnos;
-            return (
-              <article key={f.id} className={`foto foto-${f.qa?.semaforo ?? f.estado}`}>
-                <div className="foto-img">
-                  {vista ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={vista} alt={a ? `${a.nombres} ${a.apellidos}` : "Foto"} loading="lazy" />
-                  ) : (
-                    <div className="foto-espera">
-                      <Hourglass className="i" />
-                      {f.estado === "subida" ? "En cola" : f.estado === "procesando" ? "Editando…" : "Sin vista previa"}
-                    </div>
-                  )}
-                  {sem && <span className={`badge ${cls}`}>{sem}</span>}
-                </div>
-                <div className="foto-info">
-                  <b>{a ? `${a.apellidos}, ${a.nombres}` : "Sin alumno asignado"}</b>
-                  <small>{a ? `${a.codigo} · ${salon(a)} · ` : ""}{f.producto.split(",").join(" + ")}</small>
-                  {alertas.length > 0 && <ul className="foto-alertas">{alertas.map((t, i) => <li key={i}>{t}</li>)}</ul>}
-                  {f.qa?.salidas && Object.keys(f.qa.salidas).length > 0 && (
-                    <div className="foto-salidas">
-                      {Object.entries(f.qa.salidas).map(([medida, ruta]) =>
-                        firmadas.get(ruta) ? (
-                          <a key={medida} className="btn ghost sm" href={firmadas.get(ruta)} target="_blank" rel="noopener noreferrer"><Download className="i" /> {medida}</a>
-                        ) : null,
-                      )}
-                    </div>
-                  )}
-                </div>
-                {f.estado !== "subida" && f.estado !== "procesando" && (
-                  <div className="foto-acciones">
-                    {f.estado !== "aprobada" && (
-                      <AccionFoto id={f.id} volver={volver} accion="aprobar" className="btn sm"><Check className="i" /> Aprobar</AccionFoto>
-                    )}
-                    {f.estado !== "rechazada" && (
-                      <AccionFoto id={f.id} volver={volver} accion="rechazar" className="btn secondary sm" titulo="Rechazar"><X className="i" /></AccionFoto>
-                    )}
-                    <AccionFoto id={f.id} volver={volver} accion="reprocesar" className="btn ghost sm" titulo="Volver a editar"><RotateCcw className="i" /></AccionFoto>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+      <div className="fotos-barra">{elegir}{pestanas}</div>
+      {revisor}
     </>
   );
 }

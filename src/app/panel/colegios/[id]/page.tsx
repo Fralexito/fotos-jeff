@@ -76,7 +76,7 @@ export default async function Colegio({
         />
         {tel && (
           <div className="simple-acciones">
-            <a className="btn wa" href={whatsapp(tel, `Hola ${(colegio.contacto_nombre ?? "").split(" ")[0]}, le saluda Fotos Jefferson.`) ?? "#"}>Escribir a {colegio.contacto_nombre ?? "el contacto"}</a>
+            <a className="btn wa" href={whatsapp(tel, `Hola ${(colegio.contacto_nombre ?? "").split(" ")[0]}, le saluda FOTOS JEFFERSON.`) ?? "#"}>Escribir a {colegio.contacto_nombre ?? "el contacto"}</a>
           </div>
         )}
       </div>
@@ -227,7 +227,7 @@ export default async function Colegio({
                     <Avatar name={c.nombre} />
                     <div><div className="title">{c.nombre}</div><div className="meta">{CARGO[c.cargo]}{c.telefono && ` · ${c.telefono}`}</div></div>
                   </div>
-                  <div className="end"><WhatsApp href={whatsapp(c.telefono, `Hola ${c.nombre.split(" ")[0]}, le saluda Fotos Jefferson.`)} /></div>
+                  <div className="end"><WhatsApp href={whatsapp(c.telefono, `Hola ${c.nombre.split(" ")[0]}, le saluda FOTOS JEFFERSON.`)} /></div>
                 </div>
               ))}
             </div>

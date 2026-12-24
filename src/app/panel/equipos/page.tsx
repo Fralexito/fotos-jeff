@@ -59,7 +59,7 @@ export default async function Equipos({ searchParams }: { searchParams: Promise<
   if (perfil.preferencias.vista === "sencilla") {
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Cámaras y equipos" sub={sede ? `Sede ${NOMBRE_SEDE[sede]}` : "Todas las sedes"} />
+        <SimpleTitulo titulo="Cámaras y equipos" volver={{ href: "/panel/mas", texto: "Más" }} sub={sede ? `Sede ${NOMBRE_SEDE[sede]}` : "Todas las sedes"} />
         <Aviso {...aviso} />
         <SimpleLista
           vacio="Todavía no hay equipos anotados."

@@ -76,7 +76,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
     const PALABRA = { toma: "Tomar fotos", entrega: "Entregar fotos", tarea: "Recordar" };
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Lo que viene" sub="Las próximas dos semanas" />
+        <SimpleTitulo titulo="Lo que viene" volver={{ href: "/panel/mas", texto: "Más" }} sub="Las próximas dos semanas" />
         {fechas.length === 0 && <p className="simple-vacio">No hay nada programado.</p>}
         {fechas.map((f) => (
           <div key={f} className="simple-dia">

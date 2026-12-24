@@ -96,7 +96,7 @@ export default async function Clientes({
     const cuando = (f: string) => (f < hoy ? "Atrasado" : f === hoy ? "Hoy" : dia(f));
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Clientes" sub="Lo que hay que hacer y los colegios por conseguir" />
+        <SimpleTitulo titulo="Clientes" volver={{ href: "/panel/mas", texto: "Más" }} sub="Lo que hay que hacer y los colegios por conseguir" />
         <Aviso {...aviso} />
         <h2 className="simple-sub">Para hacer</h2>
         {pendientes.length === 0 ? <p className="simple-vacio">Nada pendiente.</p> : (
@@ -121,7 +121,7 @@ export default async function Clientes({
             key: o.id, titulo: o.colegios?.nombre ?? o.colegio_nombre ?? o.titulo, avatar: o.colegios?.nombre ?? o.colegio_nombre ?? o.titulo,
             sub: [o.origen === "web" ? "Llegó por la web" : null, ETAPA[o.etapa]?.[0] ?? o.etapa, o.contacto_nombre].filter(Boolean).join(" · "),
             valor: o.monto_estimado ? S(o.monto_estimado) : undefined, tono: "suave" as const,
-            href: whatsapp(o.telefono, `Hola ${(o.contacto_nombre ?? "").split(" ")[0]}, le saluda Fotos Jefferson.`) ?? undefined,
+            href: whatsapp(o.telefono, `Hola ${(o.contacto_nombre ?? "").split(" ")[0]}, le saluda FOTOS JEFFERSON.`) ?? undefined,
           }))}
         />
       </div>
@@ -229,7 +229,7 @@ export default async function Clientes({
                           </span>
                         </Link>
                         <footer>
-                          {whatsapp(o.telefono) ? <WhatsApp href={whatsapp(o.telefono, `Hola ${o.contacto_nombre ?? ""}, le saluda Fotos Jefferson.`)} label="" /> : <span />}
+                          {whatsapp(o.telefono) ? <WhatsApp href={whatsapp(o.telefono, `Hola ${o.contacto_nombre ?? ""}, le saluda FOTOS JEFFERSON.`)} label="" /> : <span />}
                           {i < COLUMNAS.length - 1 ? (
                             <form action={moverOportunidad}>
                               <input type="hidden" name="id" value={o.id} />
@@ -365,7 +365,7 @@ export default async function Clientes({
                       <td><div className="person"><Avatar name={c.nombre} /><div><b>{c.nombre}</b><small>{CARGO[c.cargo]}{c.email && ` · ${c.email}`}</small></div></div></td>
                       <td>{c.colegio_id ? <Link href={`/panel/colegios/${c.colegio_id}`}>{c.colegios?.nombre}</Link> : "—"}</td>
                       <td>{c.telefono ?? "—"}</td>
-                      <td className="num"><WhatsApp href={whatsapp(c.telefono, `Hola ${c.nombre.split(" ")[0]}, le saluda Fotos Jefferson.`)} /></td>
+                      <td className="num"><WhatsApp href={whatsapp(c.telefono, `Hola ${c.nombre.split(" ")[0]}, le saluda FOTOS JEFFERSON.`)} /></td>
                     </tr>
                   ))}
                 </tbody>

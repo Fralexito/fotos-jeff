@@ -49,7 +49,7 @@ export function Barras({ grupos, series, formato = "soles", alto = 200, resaltar
           {marcas.map((m) => <span key={m} style={{ bottom: `${(m / tope) * 100}%` }}>{corto(m, formato)}</span>)}
         </div>
         <div className={`g-columnas${grupos.length > 8 ? " muchas" : ""}${etiquetaCada > 1 ? " ralas" : ""}`}>
-          {marcas.map((m) => <span key={m} className="g-linea" style={{ bottom: `${(m / tope) * 100}%` }} aria-hidden />)}
+          {marcas.map((m) => <span key={m} className="g-linea" style={{ bottom: `calc(22px + var(--alto) * ${m / tope})` }} aria-hidden />)}
           {meta && meta.valor > 0 && <span className="g-meta" style={{ bottom: `${(meta.valor / tope) * 100}%` }} aria-hidden />}
           {grupos.map((g, gi) => (
             <div key={gi} className={`g-grupo${resaltar === gi ? " resaltado" : ""}`}>

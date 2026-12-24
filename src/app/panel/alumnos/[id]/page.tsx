@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CircleCheck, HandCoins, ImageOff, Pencil, Phone, Printer, Receipt, ShoppingBag, Users } from "lucide-react";
+import { Camera, Check, CircleCheck, HandCoins, ImageOff, Images, MessageCircle, Package, Pencil, Phone, Printer, Receipt, ShoppingBag, Users, type LucideIcon } from "lucide-react";
 import { puede, requirePerfil } from "@/lib/auth";
 import { Aviso } from "@/components/aviso";
 import { Modal } from "@/components/modal";
@@ -9,7 +9,7 @@ import { ESTADO_PEDIDO, S, TIPO_CAMPANA, fecha, whatsapp } from "@/lib/formato";
 import { salon } from "@/lib/datos";
 import { NOMBRE_SEDE } from "@/lib/sedes";
 import { editarAlumno } from "../../actions";
-import { SimpleLista, SimpleNumeros, SimpleTitulo } from "@/components/simple";
+import { SimpleTitulo } from "@/components/simple";
 
 type Alumno = {
   id: string; codigo: string; nombres: string; apellidos: string; grado: string | null; seccion: string | null; dni: string | null;
@@ -88,40 +88,66 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
   const k = a.campanas;
   const nombre = `${a.nombres} ${a.apellidos}`;
   const msg = debe > 0
-    ? `Hola${a.apoderado_nombre ? ` ${a.apoderado_nombre.split(" ")[0]}` : ""}, le saluda Fotos Jefferson. Le recordamos que el pedido de ${a.nombres} tiene un saldo de ${S(debe)}. Puede pagar por Yape o Plin. ¡Gracias!`
-    : `Hola${a.apoderado_nombre ? ` ${a.apoderado_nombre.split(" ")[0]}` : ""}, le saluda Fotos Jefferson, sobre las fotos de ${a.nombres}.`;
+    ? `Hola${a.apoderado_nombre ? ` ${a.apoderado_nombre.split(" ")[0]}` : ""}, le saluda FOTOS JEFFERSON. Le recordamos que el pedido de ${a.nombres} tiene un saldo de ${S(debe)}. Puede pagar por Yape o Plin. ¡Gracias!`
+    : `Hola${a.apoderado_nombre ? ` ${a.apoderado_nombre.split(" ")[0]}` : ""}, le saluda FOTOS JEFFERSON, sobre las fotos de ${a.nombres}.`;
 
-  // Vista sencilla: cuánto debe, cobrar o escribir al apoderado, y sus pedidos.
+  // Vista sencilla: su foto, cuánto debe, en qué va el pedido y los botones para cobrar o escribir.
   if (perfil.preferencias.vista === "sencilla") {
     const wa = whatsapp(a.apoderado_telefono, msg);
+    const elegida = pedidos.flatMap((p) => p.pedido_elecciones)[0];
+    const conVista = fotos.filter((f) => f.ruta_vista && firmadas.has(f.ruta_vista) && f.estado !== "rechazada");
+    const foto = conVista.find((f) => f.id === elegida?.foto_id) ?? conVista.find((f) => f.estado === "aprobada") ?? conVista[0];
+    const ultimo = vigentes[0];
+    const paso = ultimo ? ["pendiente", "procesado", "en_impresion", "entregado"].indexOf(ultimo.estado) : -1;
+    // La foto ya está tomada si hay alguna; los demás pasos salen del estado del pedido.
+    const pasos: [string, LucideIcon, boolean, boolean][] = [
+      ["Foto", Camera, fotos.length > 0 || paso > 0, paso === 0 && fotos.length === 0],
+      ["Edición", Images, paso >= 1, paso === 0 && fotos.length > 0],
+      ["Impresión", Printer, paso >= 2, paso === 1],
+      ["Entrega", Package, paso === 3, paso === 2],
+    ];
     return (
       <div className="simple">
-        <SimpleTitulo
-          titulo={nombre}
-          volver={k ? { href: `/panel/campanas/${k.id}`, texto: k.colegios?.nombre ?? k.nombre } : { href: "/panel/colegios", texto: "Colegios" }}
-          sub={`${salon(a)}${a.apoderado_nombre ? ` · apoderado: ${a.apoderado_nombre}` : ""}`}
-        />
+        <SimpleTitulo titulo={nombre} volver={k ? { href: `/panel/campanas/${k.id}`, texto: k.colegios?.nombre ?? k.nombre } : { href: "/panel/colegios", texto: "Alumnos" }} sub={`${salon(a)}, ${k?.colegios?.nombre ?? ""}`} />
         <Aviso {...aviso} />
-        {veDinero && <SimpleNumeros items={[{ texto: debe > 0 ? "Debe" : "Pagó todo", valor: S(debe > 0 ? debe : pagado), tono: debe > 0 ? "debe" : "bien" }]} />}
+        <section className="ficha-top">
+          {foto
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={firmadas.get(foto.ruta_vista!)} alt={nombre} />
+            : <div className="sin-foto"><ImageOff /><span>Sin foto</span></div>}
+          <div>
+            <small>{elegida ? "Eligió su foto en la web" : ultimo ? "Pidió" : "Pedido"}</small>
+            <b>{ultimo ? ultimo.pedido_items.map((i) => i.productos?.nombre).filter(Boolean).join(", ") || `Pedido ${ultimo.numero}` : "Aún no pide nada"}</b>
+            {elegida && (elegida.tamano || elegida.marco) && <span>{[elegida.tamano, elegida.marco && `marco ${elegida.marco}`].filter(Boolean).join(", ")}</span>}
+            {veDinero && ultimo && <><small>{debe > 0 ? "Saldo" : "Pagó todo"}</small><strong className={debe > 0 ? "debe" : "ok-text"}>{S(debe > 0 ? debe : pagado)}</strong></>}
+          </div>
+        </section>
+        {ultimo && (
+          <ol className="pasos" aria-label="Avance del pedido">
+            {pasos.map(([t, I, hecho, actual]) => <li key={t} className={hecho ? "hecho" : actual ? "actual" : ""} aria-current={actual ? "step" : undefined}><i>{hecho ? <Check /> : <I />}</i>{t}</li>)}
+          </ol>
+        )}
         <div className="simple-acciones">
-          {veDinero && debe > 0 && <Link className="btn" href={`/panel/cobros?q=${a.codigo}`}><HandCoins className="i" /> Cobrar</Link>}
-          {wa && <a className="btn wa" href={wa}><Phone className="i" /> Escribir al apoderado</a>}
+          {veDinero && debe > 0 && <Link className="btn lg" href={`/panel/cobros?q=${a.codigo}`}><HandCoins className="i" /> Cobrar</Link>}
+          {wa && <a className="btn lg secondary" href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle className="i" /> WhatsApp</a>}
+          {puede(perfil, "pedidos") && !ultimo && <Link className="btn lg" href={`/panel/pedidos/nuevo?alumno=${a.id}`}><ShoppingBag className="i" /> Nuevo pedido</Link>}
         </div>
-        <h2 className="simple-sub">Pedidos</h2>
-        <SimpleLista
-          vacio="Aún no tiene pedidos."
-          filas={vigentes.map((p) => {
-            const sp = saldo.get(p.id);
-            return {
-              key: p.id,
-              titulo: p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad} × ` : ""}${i.productos?.nombre ?? ""}`).join(" + ") || `Pedido ${p.numero}`,
-              sub: `${(ESTADO_PEDIDO[p.estado] ?? [p.estado])[0]}${p.codigo_web ? ` · código ${p.codigo_web}` : ""}${p.pedido_elecciones.length ? " · eligió su foto en la web" : ""}`,
-              href: p.codigo_web ? `/panel/pedidos/${p.id}/boleta` : undefined,
-              valor: veDinero ? (sp && sp.saldo > 0 ? `Debe ${S(sp.saldo)}` : "Pagado") : undefined,
-              tono: sp && sp.saldo > 0 ? ("debe" as const) : ("bien" as const),
-            };
-          })}
-        />
+        {vigentes.map((p) => (
+          <section key={p.id} className="renglones">
+            <header><h2>Pedido {p.numero}</h2>{p.codigo_web && <Link className="enlace" href={`/panel/pedidos/${p.id}/boleta`}>Ver boleta</Link>}</header>
+            <dl>
+              {p.pedido_items.map((i, n) => <div key={n}><dt>{i.cantidad > 1 ? `${i.cantidad} ` : ""}{i.productos?.nombre}</dt><dd>{veDinero ? S(i.cantidad * Number(i.precio_unitario)) : ""}</dd></div>)}
+              {(pagosData ?? []).filter((g) => g.pedido_id === p.id && g.estado !== "rechazado").map((g) => <div key={g.id}><dt>{g.estado === "confirmado" ? "Pagó" : "Por confirmar"} el {fecha(g.creado_en)}, {METODO[g.metodo] ?? g.metodo}</dt><dd>- {S(g.monto)}</dd></div>)}
+              {p.codigo_web && <div><dt>Código de boleta</dt><dd>{p.codigo_web}</dd></div>}
+            </dl>
+          </section>
+        ))}
+        {(a.apoderado_nombre || tel) && (
+          <section className="renglones">
+            <header><h2>Apoderado</h2></header>
+            <dl><div><dt>{a.apoderado_nombre ?? "Sin nombre"}</dt><dd>{tel ? <a href={`tel:${tel}`}>{a.apoderado_telefono}</a> : ""}</dd></div></dl>
+          </section>
+        )}
       </div>
     );
   }

@@ -25,8 +25,9 @@ export function Contador({ valor, soles }: { valor: number; soles?: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, [valor]);
 
+  const decimales = Math.round(valor * 100) % 100 === 0 ? 0 : 2;
   const texto = soles
-    ? "S/ " + n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    ? "S/ " + n.toLocaleString("es-PE", { minimumFractionDigits: decimales, maximumFractionDigits: decimales })
     : Math.round(n).toLocaleString("es-PE");
   return <span className="tnum">{texto}</span>;
 }

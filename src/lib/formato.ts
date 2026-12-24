@@ -1,7 +1,11 @@
 const soles = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", maximumFractionDigits: 2 });
 
+const enteros = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+// "S/ 120" si es exacto, "S/ 120.50" si tiene céntimos.
 export function S(monto: number | string | null | undefined) {
-  return soles.format(Number(monto ?? 0));
+  const n = Number(monto ?? 0);
+  return (Math.round(n * 100) % 100 === 0 ? enteros : soles).format(n);
 }
 
 // Inicio del día de hoy en Lima (UTC-5, sin horario de verano), en ISO para filtrar por fecha.

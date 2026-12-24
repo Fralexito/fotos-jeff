@@ -4,7 +4,9 @@ import { requirePerfil } from "@/lib/auth";
 import { Aviso } from "@/components/aviso";
 import { Modal } from "@/components/modal";
 import { Empty, PageHeader } from "@/components/ui";
-import { alumnosConPedidos } from "@/lib/datos";
+import { alumnosConPedidos, salon } from "@/lib/datos";
+import { carasDe } from "@/lib/caras";
+import { palabrasBusqueda, sinTildes } from "@/lib/buscar";
 import { NOMBRE_SEDE, SEDES, ZONAS, filtroSede } from "@/lib/sedes";
 import { ArbolColegios, type ColegioArbol } from "./arbol";
 import { crearColegio } from "../actions";
@@ -25,24 +27,42 @@ export default async function Colegios({ searchParams }: { searchParams: Promise
   const [{ data: colegios }, alumnos] = await Promise.all([consulta, alumnosConPedidos(supabase, sede)]);
   const anios = [...new Set((colegios ?? []).flatMap((c) => (c.campanas ?? []).map((k: { anio: number }) => k.anio)))].sort((a, b) => b - a);
 
-  // Vista sencilla: buscar y la lista de colegios, nada más.
+  // Vista sencilla: buscar a un alumno o entrar por su colegio.
   if (perfil.preferencias.vista === "sencilla") {
+    const busca = palabrasBusqueda(q);
+    const coincide = (t: string) => { const limpio = sinTildes(t); return busca.every((p) => limpio.includes(p)); };
+    const encontrados = busca.length ? alumnos.filter((a) => coincide(`${a.nombres} ${a.apellidos} ${a.codigo}`)).slice(0, 30) : [];
+    const caras = await carasDe(supabase, encontrados.map((a) => a.id));
+    const deColegio = (id: string) => alumnos.filter((a) => a.colegioId === id);
+    const visibles = (colegios ?? []).filter((c) => coincide(`${c.nombre} ${c.ciudad}`));
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Colegios" />
-        <BusquedaViva placeholder="Buscar colegio o ciudad" />
-        <SimpleLista
-          vacio={q ? "No hay colegios con ese nombre." : "Aún no hay colegios. Pídele a tu equipo que los agregue."}
-          filas={(colegios ?? []).filter((c) => !q || `${c.nombre} ${c.ciudad}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))).map((c) => {
-            const suyos = alumnos.filter((a) => a.colegioId === c.id);
-            const debe = suyos.reduce((t, a) => t + a.saldo, 0);
-            return {
-              key: c.id, titulo: c.nombre, avatar: c.nombre, href: `/panel/colegios/${c.id}`,
-              sub: `${suyos.length} ${suyos.length === 1 ? "alumno" : "alumnos"} · ${c.ciudad}${debe > 0 ? " · le deben" : ""}`,
-              valor: debe > 0 ? S(debe) : undefined, tono: "debe" as const,
-            };
-          })}
-        />
+        <SimpleTitulo titulo="Alumnos" />
+        <Aviso {...aviso} />
+        <BusquedaViva placeholder="Nombre, código o colegio" />
+        {encontrados.length > 0 && (
+          <SimpleLista vacio="" filas={encontrados.map((a) => ({
+            key: a.id, href: `/panel/alumnos/${a.id}`, titulo: `${a.nombres} ${a.apellidos}`, avatar: `${a.nombres} ${a.apellidos}`, foto: caras.get(a.id),
+            sub: `${salon(a)}, ${a.colegio}`, valor: a.saldo > 0 ? S(a.saldo) : undefined, tono: "debe" as const,
+          }))} />
+        )}
+        {(visibles.length > 0 || encontrados.length === 0) && <>
+          <h2 className="simple-sub">Colegios</h2>
+          <SimpleLista
+            vacio={q ? "No encontré a nadie con ese nombre." : "Aún no hay colegios. Se agregan desde la vista completa."}
+            filas={visibles.map((c) => {
+              const suyos = deColegio(c.id);
+              const conPedido = suyos.filter((a) => a.estado);
+              const hecho = conPedido.length ? conPedido.filter((a) => a.estado === "entregado").length / conPedido.length : 0;
+              return {
+                key: c.id, titulo: c.nombre, href: `/panel/colegios/${c.id}`,
+                sub: `${c.campanas?.[0]?.nombre ? `${c.campanas[0].nombre}, ` : ""}${suyos.length} ${suyos.length === 1 ? "alumno" : "alumnos"}`,
+                valor: `${Math.round(hecho * 100)}%`, avance: hecho,
+              };
+            })}
+          />
+          {visibles.length > 0 && <p className="muted-text">El porcentaje es lo que ya se entregó.</p>}
+        </>}
       </div>
     );
   }

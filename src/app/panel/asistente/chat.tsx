@@ -19,7 +19,7 @@ export function Chat({ nombre }: { nombre: string }) {
   const [pensando, iniciar] = useTransition();
   const fin = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [mensajes, pensando]);
+  useEffect(() => { if (mensajes.length > 0) fin.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [mensajes, pensando]);
 
   function enviar(pregunta: string) {
     const q = pregunta.trim();
