@@ -143,7 +143,7 @@ export default async function Colegio({
                       <div>
                         <div className="title">{c.nombre}</div>
                         <div className="meta">
-                          {TIPO_CAMPANA[c.tipo]} {c.anio} · {c.alumnos[0]?.count ?? 0} alumnos · toma {dia(c.fecha_captura)} · entrega {dia(c.fecha_entrega)}
+                          {TIPO_CAMPANA[c.tipo]} {c.anio} · {c.alumnos[0]?.count ?? 0} alumnos{c.fecha_captura && ` · toma ${dia(c.fecha_captura)}`}{c.fecha_entrega && ` · entrega ${dia(c.fecha_entrega)}`}
                         </div>
                       </div>
                     </div>

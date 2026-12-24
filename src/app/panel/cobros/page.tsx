@@ -8,6 +8,7 @@ import { ESTADO_PEDIDO, S, fecha } from "@/lib/formato";
 import { registrarPago, verificarPago } from "../actions";
 import { BusquedaViva } from "@/components/busqueda-viva";
 import { SimpleAvatar } from "@/components/simple";
+import { filtrarBusqueda } from "@/lib/buscar";
 
 type Saldo = { id: string; numero: number; alumno_id: string; estado: string; total: number; pagado: number; saldo: number };
 type Alumno = { id: string; nombres: string; apellidos: string; grado: string | null; seccion: string | null };
@@ -35,11 +36,7 @@ export default async function Cobros({
   // Lista: con búsqueda, los pedidos de esos alumnos; sin búsqueda, los que deben.
   let alumnosBuscados: Alumno[] | null = null;
   if (busqueda) {
-    const patron = `%${busqueda.replace(/[%_,()]/g, " ")}%`;
-    const { data } = await supabase
-      .from("alumnos")
-      .select("id, nombres, apellidos, grado, seccion")
-      .or(`apellidos.ilike.${patron},nombres.ilike.${patron},codigo.ilike.${patron}`)
+    const { data } = await filtrarBusqueda(supabase.from("alumnos").select("id, nombres, apellidos, grado, seccion"), busqueda)
       .limit(40)
       .returns<Alumno[]>();
     alumnosBuscados = data ?? [];
@@ -169,7 +166,7 @@ export default async function Cobros({
                     <div>
                       <div className="title">{pedido.alumnos.apellidos}, {pedido.alumnos.nombres}</div>
                       <div className="meta">
-                        Pedido N.º {pedido.numero} · {METODO[p.metodo]} · op. {p.operacion ?? "—"} · {fecha(p.creado_en)}
+                        Pedido N.º {pedido.numero} · {METODO[p.metodo]}{p.operacion && ` · op. ${p.operacion}`} · {fecha(p.creado_en)}
                         {quien && ` · anotó ${quien.nombre}`}
                       </div>
                     </div>

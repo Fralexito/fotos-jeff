@@ -50,7 +50,7 @@ export function PageHeader({
 
 // Iniciales con un color estable por nombre, para reconocer a cada persona de un vistazo.
 export function Avatar({ name, square }: { name: string; square?: boolean }) {
-  const limpio = name.replace(/^(I\.?\s?E\.?\s?P?\.?|Colegio)\s+/i, "");
+  const limpio = name.replace(/^(I\.?\s?E\.?\s?P?\.?|Colegio)\s+/i, "").replace(/^N\.?\s*[°º]\s*\d+\s*/i, "");
   const parts = limpio.replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/);
   const initials = ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
   const color = [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 6;

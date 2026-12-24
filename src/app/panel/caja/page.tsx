@@ -122,7 +122,7 @@ export default async function Caja({ searchParams }: { searchParams: Promise<{ f
         }
       />
       <Aviso {...aviso} />
-      <Tabs items={SEDES.map(([v, t]) => ({ href: url({ sede: v }), label: `Sede ${t}`, active: v === sede }))} />
+      <Tabs items={SEDES.map(([v, t]) => ({ href: url({ sede: v }), label: t, active: v === sede }))} />
 
       <div className="kpis">
         <div className="kpi">

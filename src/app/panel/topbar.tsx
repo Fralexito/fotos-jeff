@@ -101,6 +101,7 @@ export function Topbar({ cobros, catalogo, clientes, prefs }: { cobros: boolean;
         <button type="button" className="switch" role="switch" aria-checked={sencilla} onClick={cambiarVista} title="Vista sencilla: solo lo esencial, con botones grandes">
           <span className="track"><span className="thumb" /></span>
           <span className="hide-sm">Vista sencilla</span>
+          <span className="only-sm">Simple</span>
         </button>
         <div className="menu-wrap" ref={menu}>
           <button type="button" className="btn" aria-expanded={abierto} aria-haspopup="menu" onClick={() => setAbierto((v) => !v)}>

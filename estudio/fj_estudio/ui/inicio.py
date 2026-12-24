@@ -10,6 +10,16 @@ from .tema import CL, PALETAS_COLEGIO
 from .vivo import Anillo, Barra, BotonVivo, Tarjeta, icono
 
 
+def saludo(usuario: str | None, hora: int | None = None) -> str:
+    """«BUENOS DÍAS, DAN»: el nombre de usuario de Windows, solo la primera palabra."""
+    import datetime
+    h = datetime.datetime.now().hour if hora is None else hora
+    t = "Buenos días" if 5 <= h < 12 else ("Buenas tardes" if 12 <= h < 19 else "Buenas noches")
+    nombre = (usuario or "").replace(".", " ").replace("_", " ").split()
+    return (f"{t}, {nombre[0].capitalize()}" if nombre and nombre[0].lower() not in ("estudio", "usuario", "user", "admin")
+            else t).upper()
+
+
 class FilaSalon(Tarjeta):
     def __init__(self, s: dict, tinta: str):
         super().__init__(fondo="rgba(255,255,255,0.62)", borde="transparent", radio=16, sombra=False)
@@ -131,6 +141,9 @@ class Inicio(QWidget):
         cab.setSpacing(16)
         tt = QVBoxLayout()
         tt.setSpacing(6)
+        self.saludo = QLabel()
+        self.saludo.setObjectName("etiqueta")
+        tt.addWidget(self.saludo)
         h1 = QLabel("Tus colegios")
         h1.setObjectName("h1")
         self.sub = QLabel("Toca uno para ver sus salones.")
@@ -166,6 +179,7 @@ class Inicio(QWidget):
 
     def showEvent(self, ev):
         super().showEvent(ev)
+        self.saludo.setText(saludo(self.e.base.usuario))
         self.cargar()
 
     def resizeEvent(self, ev):
@@ -204,8 +218,18 @@ class Inicio(QWidget):
             self.grilla.addWidget(self._vacio(bool(texto)), 0, 0, 1, max(1, self._columnas))
             return
         total_salones = sum(len(c["salones"]) for c in cols)
+        r = self.e.base.q1("select sum(estado in ('lista','revisar')) por_revisar, sum(estado='problema') problema "
+                           "from fotos where elegida=1")
+        pend = (r["por_revisar"] or 0) if r else 0
+        prob = (r["problema"] or 0) if r else 0
+        extra = []
+        if pend:
+            extra.append(f"{pend} {'foto espera' if pend == 1 else 'fotos esperan'} tu revisión")
+        if prob:
+            extra.append(f"{prob} con problema")
         self.sub.setText(f"{len(cols)} {'colegio' if len(cols) == 1 else 'colegios'} · "
-                         f"{total_salones} {'salón' if total_salones == 1 else 'salones'}. Toca uno para ver sus salones.")
+                         f"{total_salones} {'salón' if total_salones == 1 else 'salones'}"
+                         + (f" · {' · '.join(extra)}" if extra else "") + ". Toca uno para ver sus salones.")
         for i, c in enumerate(cols):
             t = TarjetaColegio(c, PALETAS_COLEGIO[i % len(PALETAS_COLEGIO)])
             t.abrir_salon.connect(self.abrir_salon)

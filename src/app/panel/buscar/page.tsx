@@ -4,6 +4,7 @@ import { puede, requirePerfil } from "@/lib/auth";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { SimpleLista, SimpleTitulo } from "@/components/simple";
 import { BusquedaViva } from "@/components/busqueda-viva";
+import { filtrarBusqueda, palabrasBusqueda } from "@/lib/buscar";
 
 type AlumnoEncontrado = {
   id: string;
@@ -21,15 +22,14 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
   const { q = "" } = await searchParams;
   const { supabase, perfil } = await requirePerfil();
   const texto = q.trim();
-  const patron = `%${texto.replace(/[%_,()]/g, " ")}%`;
+  const hayTexto = palabrasBusqueda(texto).length > 0;
 
-  const [colegios, alumnos] = texto
+  const [colegios, alumnos] = hayTexto
     ? await Promise.all([
-        supabase.from("colegios").select("id, codigo, nombre, ciudad").or(`nombre.ilike.${patron},codigo.ilike.${patron}`).limit(10),
-        supabase
+        filtrarBusqueda(supabase.from("colegios").select("id, codigo, nombre, ciudad"), texto).limit(10),
+        filtrarBusqueda(supabase
           .from("alumnos")
-          .select("id, codigo, nombres, apellidos, grado, seccion, campana_id, campanas(nombre, colegios(nombre))")
-          .or(`apellidos.ilike.${patron},nombres.ilike.${patron},codigo.ilike.${patron}`)
+          .select("id, codigo, nombres, apellidos, grado, seccion, campana_id, campanas(nombre, colegios(nombre))"), texto)
           .order("apellidos")
           .limit(40)
           .returns<AlumnoEncontrado[]>(),

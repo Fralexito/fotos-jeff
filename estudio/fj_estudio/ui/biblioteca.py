@@ -87,8 +87,8 @@ class Biblioteca(QWidget):
         vista.setLayout(fila(self.btn_fotos, self.btn_alumnos, margen=3, espacio=2))
         cab = fila(columna(self.titulo, self.subtitulo, espacio=2), None, self.buscar, vista)
         # acciones
-        self.btn_lista = boton("Cargar lista de alumnos", None, self.cargar_lista, "Excel o CSV del colegio")
-        self.btn_repartir = boton("Repartir fotos por alumno", None, self.repartir,
+        self.btn_lista = boton("Lista de alumnos", None, self.cargar_lista, "Cargar la lista del colegio (Excel o CSV)")
+        self.btn_repartir = boton("Repartir fotos", None, self.repartir,
                                   "Agrupa las tomas por tiempo y las asigna en el orden de la lista")
         self.btn_pedidos = boton("Pedidos…", None, self.pedidos,
                                  "Medidas y copias por alumno (selecciona varios o ninguno para todo el salón)")
@@ -96,8 +96,8 @@ class Biblioteca(QWidget):
                                 "Edita en esta PC la toma elegida de cada alumno, en las medidas marcadas")
         self.medidas_box = QHBoxLayout()
         self.medidas_box.setSpacing(4)
-        acciones = fila(self.btn_lista, self.btn_repartir, self.btn_pedidos, None, etiqueta("Medidas:", "tenue"), self.medidas_box,
-                        self.btn_editar)
+        acciones = fila(self.btn_lista, self.btn_repartir, self.btn_pedidos, None, self.btn_editar)
+        fila_medidas = fila(etiqueta("Medidas a editar:", "tenue"), self.medidas_box, None)
         # aviso
         self.aviso = QFrame()
         self.aviso.setObjectName("aviso_ia")
@@ -156,7 +156,7 @@ class Biblioteca(QWidget):
         self.caja_prog = QWidget()
         self.caja_prog.setLayout(fila(self.progreso_txt, self.progreso, self.btn_cancelar))
         self.caja_prog.hide()
-        w.setLayout(columna(cab, acciones, self.aviso, caja_f, self.vistas, self.caja_prog, margen=16, espacio=10))
+        w.setLayout(columna(cab, acciones, fila_medidas, self.aviso, caja_f, self.vistas, self.caja_prog, margen=16, espacio=10))
         self._pintar_medidas()
         self.e.medidas_cambiadas.connect(self._pintar_medidas)
         return w
@@ -387,6 +387,7 @@ class Biblioteca(QWidget):
         for m in favs:
             bt = boton(m["nombre"], "medida", chequeable=True)
             bt.setChecked(m["id"] in elegidas)
+            bt.setMinimumWidth(bt.sizeHint().width())  # que nunca se corte el nombre
             bt.setProperty("medida_id", m["id"])
             bt.toggled.connect(self._guardar_medidas)
             self.medidas_box.addWidget(bt)

@@ -159,11 +159,11 @@ export default async function Reportes({ searchParams }: { searchParams: Promise
                 {porSede.map((x) => (
                   <tr key={x.id}>
                     <td><span className="person"><span className="avatar sq c0"><MapPin className="i" /></span><b>{x.nombre}</b></span></td>
-                    <td className="num">{x.pedidos}</td>
-                    <td className="num money">{S(x.vendido)}</td>
-                    <td className="num">{S(x.cobrado)}</td>
-                    <td className="num">{S(x.gastos)}</td>
-                    <td className="num">{x.debe > 0 ? <span className="neg">{S(x.debe)}</span> : "—"}</td>
+                    <td className="num" data-label="Pedidos">{x.pedidos}</td>
+                    <td className="num money" data-label="Vendido">{S(x.vendido)}</td>
+                    <td className="num" data-label="Cobrado">{S(x.cobrado)}</td>
+                    <td className="num" data-label="Gastos">{S(x.gastos)}</td>
+                    <td className="num" data-label="Debe">{x.debe > 0 ? <span className="neg">{S(x.debe)}</span> : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -221,11 +221,11 @@ export default async function Reportes({ searchParams }: { searchParams: Promise
                   return (
                     <tr key={c.id}>
                       <td><Link className="person" href={`/panel/colegios/${c.id}`}><Avatar name={c.nombre} square /><b>{c.nombre}</b></Link></td>
-                      <td className="num">{c.pedidos}</td>
-                      <td className="num money">{S(c.vendido)}</td>
-                      <td className="num">{S(c.cobrado)}</td>
-                      <td className="num">{c.saldo > 0 ? <span className="neg">{S(c.saldo)}</span> : "—"}</td>
-                      <td><div className="progress-row"><div className={`progress ${pct >= 90 ? "b-good" : pct >= 50 ? "b-warn" : "b-bad"}`}><span style={{ width: `${pct}%` }} /></div><small>{Math.round(pct)}%</small></div></td>
+                      <td className="num" data-label="Pedidos">{c.pedidos}</td>
+                      <td className="num money" data-label="Vendido">{S(c.vendido)}</td>
+                      <td className="num" data-label="Cobrado">{S(c.cobrado)}</td>
+                      <td className="num" data-label="Debe">{c.saldo > 0 ? <span className="neg">{S(c.saldo)}</span> : "—"}</td>
+                      <td data-label="Avance" className="avance"><div className="progress-row"><div className={`progress ${pct >= 90 ? "b-good" : pct >= 50 ? "b-warn" : "b-bad"}`}><span style={{ width: `${pct}%` }} /></div><small>{Math.round(pct)}%</small></div></td>
                     </tr>
                   );
                 })}

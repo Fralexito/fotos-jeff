@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CircleCheck, HandCoins, ImageOff, Pencil, Phone, Receipt, ShoppingBag, Users } from "lucide-react";
+import { CircleCheck, HandCoins, ImageOff, Pencil, Phone, Printer, Receipt, ShoppingBag, Users } from "lucide-react";
 import { puede, requirePerfil } from "@/lib/auth";
 import { Aviso } from "@/components/aviso";
 import { Modal } from "@/components/modal";
@@ -18,6 +18,8 @@ type Alumno = {
 };
 type Pedido = {
   id: string; numero: number; estado: string; total: number; creado_en: string; entregado_en: string | null; notas: string | null;
+  codigo_web: string | null;
+  pedido_elecciones: { id: string; foto_id: string; tamano: string | null; marco: string | null; creado_en: string }[];
   pedido_items: { cantidad: number; precio_unitario: number; productos: { nombre: string } | null }[];
 };
 type Pago = { id: string; pedido_id: string; monto: number; metodo: string; estado: string; operacion: string | null; creado_en: string };
@@ -48,7 +50,7 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
   const [{ data: pedidosData }, { data: saldos }, { data: fotosData }, hermanos] = await Promise.all([
     supabase
       .from("pedidos")
-      .select("id, numero, estado, total, creado_en, entregado_en, notas, pedido_items(cantidad, precio_unitario, productos(nombre))")
+      .select("id, numero, estado, total, creado_en, entregado_en, notas, codigo_web, pedido_elecciones(id, foto_id, tamano, marco, creado_en), pedido_items(cantidad, precio_unitario, productos(nombre))")
       .eq("alumno_id", id)
       .order("numero", { ascending: false })
       .returns<Pedido[]>(),
@@ -113,7 +115,8 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
             return {
               key: p.id,
               titulo: p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad} × ` : ""}${i.productos?.nombre ?? ""}`).join(" + ") || `Pedido ${p.numero}`,
-              sub: (ESTADO_PEDIDO[p.estado] ?? [p.estado])[0],
+              sub: `${(ESTADO_PEDIDO[p.estado] ?? [p.estado])[0]}${p.codigo_web ? ` · código ${p.codigo_web}` : ""}${p.pedido_elecciones.length ? " · eligió su foto en la web" : ""}`,
+              href: p.codigo_web ? `/panel/pedidos/${p.id}/boleta` : undefined,
               valor: veDinero ? (sp && sp.saldo > 0 ? `Debe ${S(sp.saldo)}` : "Pagado") : undefined,
               tono: sp && sp.saldo > 0 ? ("debe" as const) : ("bien" as const),
             };
@@ -147,7 +150,7 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
       {veDinero && (
         <div className="kpis ficha-kpis">
           <div className="kpi"><div className="top">Compró</div><div className="val">{S(total)}</div><div className="sub">{vigentes.length} {vigentes.length === 1 ? "pedido" : "pedidos"}</div></div>
-          <div className="kpi"><div className="top">Pagó</div><div className="val">{S(pagado)}</div><div className="sub">{(pagosData ?? []).filter((p) => p.estado === "confirmado").length} pagos</div></div>
+          <div className="kpi"><div className="top">Pagó</div><div className="val">{S(pagado)}</div><div className="sub">{(() => { const n = (pagosData ?? []).filter((p) => p.estado === "confirmado").length; return n === 1 ? "1 pago" : `${n} pagos`; })()}</div></div>
           <div className={`kpi${debe > 0 ? " alert" : ""}`}><div className="top">Debe</div><div className={`val${debe > 0 ? " neg" : ""}`}>{S(debe)}</div><div className="sub">{debe > 0 ? "saldo pendiente" : vigentes.length ? "todo pagado" : "sin pedidos"}</div></div>
         </div>
       )}
@@ -173,6 +176,22 @@ export default async function FichaAlumno({ params, searchParams }: { params: Pr
                             {p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad} × ` : ""}${i.productos?.nombre ?? ""}`).join(" + ") || "Sin productos"}
                           </div>
                           <div className="meta">Hecho el {fecha(p.creado_en)}{p.entregado_en && ` · entregado el ${fecha(p.entregado_en)}`}{p.notas && ` · ${p.notas}`}</div>
+                          {p.codigo_web && (
+                            <div className="meta codigo-web">
+                              Código para la web: <span className="code">{p.codigo_web}</span>
+                              <Link href={`/panel/pedidos/${p.id}/boleta`}><Printer className="i" /> Boleta</Link>
+                            </div>
+                          )}
+                          {p.pedido_elecciones.map((e) => {
+                            const f = fotos.find((x) => x.id === e.foto_id);
+                            const url = f?.ruta_vista ? firmadas.get(f.ruta_vista) : undefined;
+                            return (
+                              <div className="eleccion-web" key={e.id}>
+                                {url && <img src={url} alt="" />}
+                                <span><b>El apoderado eligió esta foto en la web</b><small>{[e.tamano, e.marco && `marco ${e.marco}`].filter(Boolean).join(" · ") || "sin medida"} · {fecha(e.creado_en)}</small></span>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                       {veDinero && (
