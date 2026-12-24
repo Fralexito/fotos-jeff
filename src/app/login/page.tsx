@@ -1,4 +1,5 @@
-import { Camera, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
+import { Marca } from "@/components/marca";
 import { Aviso } from "@/components/aviso";
 import { entrar } from "./actions";
 
@@ -13,8 +14,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     <div className="auth">
       <section className="brand-side">
         <div className="logo" style={{ padding: 0 }}>
-          <span className="mark"><Camera /></span>
-          <span><b>Fotos Jefferson</b><small>Estudio fotográfico · Nauta</small></span>
+          <Marca />
+          <b>FOTOS JEFFERSON</b>
         </div>
         <div>
           <h2>Todo el estudio en un solo lugar.</h2>

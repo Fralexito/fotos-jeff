@@ -5,8 +5,10 @@ export const OPCIONES = {
     { valor: "completa", texto: "Completa" },
   ],
   color: [
-    { valor: "turquesa", texto: "Turquesa", muestra: "#2a97a8" },
-    { valor: "azul", texto: "Azul", muestra: "#3a6fd8" },
+    // "marca" es el azul de la toga. Quien tenía guardado el antiguo "turquesa" (el de fábrica) pasa a este.
+    { valor: "marca", texto: "FOTOS JEFFERSON", muestra: "#1f2f8f" },
+    { valor: "aqua", texto: "Turquesa", muestra: "#1f7f8e" },
+    { valor: "azul", texto: "Celeste", muestra: "#2f62c9" },
     { valor: "verde", texto: "Verde", muestra: "#12806a" },
     { valor: "violeta", texto: "Violeta", muestra: "#6c5ccf" },
     { valor: "coral", texto: "Coral", muestra: "#d0654c" },
@@ -36,7 +38,7 @@ export const OPCIONES = {
 export type Clave = keyof typeof OPCIONES;
 export type Preferencias = { [K in Clave]: (typeof OPCIONES)[K][number]["valor"] };
 
-export const PREDETERMINADAS: Preferencias = { vista: "sencilla", color: "turquesa", tema: "claro", letra: "normal", densidad: "comoda", sede: "todas" };
+export const PREDETERMINADAS: Preferencias = { vista: "sencilla", color: "marca", tema: "claro", letra: "normal", densidad: "comoda", sede: "todas" };
 
 // Toma lo guardado y descarta valores desconocidos.
 export function leerPreferencias(guardado: unknown): Preferencias {

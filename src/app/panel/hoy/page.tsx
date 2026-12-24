@@ -117,7 +117,7 @@ export default async function Hoy() {
                   <li key={d.id}>
                     <Link href={`/panel/alumnos/${d.alumnoId}`}><b>{d.alumno}</b><small>{d.colegio}{d.salon && ` · ${d.salon}`}</small></Link>
                     <span className="abuelo-debe">{S(d.saldo)}</span>
-                    <WhatsApp label="" href={whatsapp(d.telefono, `Hola, le saluda Fotos Jefferson. Le recordamos que el pedido N.º ${d.numero} de ${d.alumno.split(", ")[1] ?? d.alumno} tiene un saldo de ${S(d.saldo)}. Puede pagar por Yape o Plin. ¡Gracias!`)} />
+                    <WhatsApp label="" href={whatsapp(d.telefono, `Hola, le saluda FOTOS JEFFERSON. Le recordamos que el pedido N.º ${d.numero} de ${d.alumno.split(", ")[1] ?? d.alumno} tiene un saldo de ${S(d.saldo)}. Puede pagar por Yape o Plin. ¡Gracias!`)} />
                   </li>
                 ))}
               </ol>

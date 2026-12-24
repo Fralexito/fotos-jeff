@@ -1,9 +1,8 @@
+export const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 // Normaliza lo que se escribe en un buscador: sin tildes, en minúsculas y sin caracteres que rompan el filtro.
 export function palabrasBusqueda(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
+  return sinTildes(texto)
     .replace(/[%_,()*\\]/g, " ")
     .split(/\s+/)
     .filter(Boolean)

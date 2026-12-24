@@ -8,6 +8,8 @@ import { Imprimir } from "@/components/imprimir";
 import { Empty, PageHeader, Tabs, WhatsApp } from "@/components/ui";
 import { cambiarEstadoPedido, entregarPedidos } from "../acciones-erp";
 import { SimpleLista, SimpleTitulo } from "@/components/simple";
+import { salon as salonDe } from "@/lib/datos";
+import { Entregar } from "./entregar";
 
 // El camino de cada pedido, con el nombre que usa el estudio.
 const ETAPAS = [
@@ -64,10 +66,10 @@ export default async function Produccion({
   const base = `/panel/produccion${campana ? `?campana=${campana}` : ""}`;
   const conVista = (v: string) => `/panel/produccion?${new URLSearchParams({ ...(campana && { campana }), ...(v !== "tablero" && { vista: v }) })}`;
   const cuenta = (e: string) => pedidos.filter((p) => p.estado === e).length;
-  const salon = (p: Pedido) => [p.alumnos?.grado, p.alumnos?.seccion].filter(Boolean).join(" ") || "Sin salón";
-  const items = (p: Pedido) => p.pedido_items.map((i) => `${i.cantidad}× ${i.productos?.nombre ?? ""}`).join(", ");
+  const salon = (p: Pedido) => (p.alumnos ? salonDe(p.alumnos) : "Sin salón");
+  const items = (p: Pedido) => p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad} ` : ""}${i.productos?.nombre ?? ""}`).join(", ");
   const avisoListo = (p: Pedido) =>
-    whatsapp(p.alumnos?.apoderado_telefono, `Hola, le saluda Fotos Jefferson. El pedido N.º ${p.numero} de ${p.alumnos?.nombres} ya está listo para recoger.${(saldo.get(p.id) ?? 0) > 0 ? ` Saldo pendiente: ${S(saldo.get(p.id))}.` : ""}`);
+    whatsapp(p.alumnos?.apoderado_telefono, `Hola, le saluda FOTOS JEFFERSON. El pedido N.º ${p.numero} de ${p.alumnos?.nombres} ya está listo para recoger.${(saldo.get(p.id) ?? 0) > 0 ? ` Saldo pendiente: ${S(saldo.get(p.id))}.` : ""}`);
 
   // Vista sencilla: una pantalla por paso, botones grandes y nada de columnas.
   if (sencilla) {
@@ -79,13 +81,13 @@ export default async function Produccion({
     if (vista === "entregas" && !elegida) {
       return (
         <div className="simple">
-          <SimpleTitulo titulo="Entregar fotos" sub="¿De qué colegio vas a entregar?" />
+          <SimpleTitulo titulo="Entregar" volver={{ href: "/panel", texto: "Inicio" }} sub="¿De qué colegio?" />
           <Aviso {...aviso} />
           <SimpleLista
             vacio="No hay colegios con pedidos abiertos."
             filas={(campanas ?? []).map((c) => {
               const listos = pedidos.filter((p) => p.campana_id === c.id && p.estado === "en_impresion").length;
-              return { key: c.id, href: `/panel/produccion?vista=entregas&campana=${c.id}`, titulo: colegioDe(c), avatar: colegioDe(c), sub: c.nombre, valor: `${listos} ${listos === 1 ? "listo" : "listos"}`, tono: listos ? "bien" as const : "suave" as const };
+              return { key: c.id, href: `/panel/produccion?vista=entregas&campana=${c.id}`, titulo: colegioDe(c), sub: c.nombre, valor: `${listos} ${listos === 1 ? "listo" : "listos"}`, tono: listos ? "bien" as const : "suave" as const };
             })}
           />
         </div>
@@ -100,36 +102,11 @@ export default async function Produccion({
           <SimpleTitulo titulo={colegioDe(elegida)} volver={{ href: "/panel/produccion?vista=entregas", texto: "Elegir otro colegio" }} sub={`${listos} ${listos === 1 ? "pedido listo" : "pedidos listos"} para entregar`} />
           <Aviso {...aviso} />
           {pedidos.length === 0 ? <p className="simple-vacio">Este colegio no tiene pedidos.</p> : (
-            <form action={entregarPedidos} className="simple">
-              <input type="hidden" name="volver" value={`/panel/produccion?vista=entregas&campana=${campana}`} />
-              {salones.map((s) => {
-                const lista = pedidos.filter((p) => salon(p) === s).sort((a, b) => (a.alumnos?.apellidos ?? "").localeCompare(b.alumnos?.apellidos ?? ""));
-                const hechos = lista.filter((p) => p.estado === "entregado").length;
-                return (
-                  <section key={s} className="simple-dia">
-                    <h2 className="simple-sub">{s} <small className="muted">· {hechos} de {lista.length} entregados</small></h2>
-                    <div className="simple-lista">
-                      {lista.map((p) => p.estado === "entregado" ? (
-                        <div key={p.id} className="simple-item hecho">
-                          <PackageCheck className="simple-ok" />
-                          <span className="quien"><b>{nombre(p)}</b><small>Ya se entregó</small></span>
-                        </div>
-                      ) : (
-                        <label key={p.id} className="simple-item simple-check">
-                          <input type="checkbox" name="pedido" value={p.id} disabled={p.estado !== "en_impresion"} />
-                          <span className="quien"><b>{nombre(p)}</b><small>{p.estado === "en_impresion" ? items(p) : "Todavía no está impreso"}</small>{deuda(p) > 0 && <small className="debe-txt">Debe {S(deuda(p))}</small>}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </section>
-                );
-              })}
-              {listos > 0 && (
-                <div className="simple-fijo">
-                  <button className="btn" type="submit"><Truck className="i" /> Marcar como entregados</button>
-                </div>
-              )}
-            </form>
+            <Entregar
+              key={pedidos.map((p) => p.estado).join()}
+              volver={`/panel/produccion?vista=entregas&campana=${campana}`}
+              pedidos={pedidos.map((p) => ({ id: p.id, nombre: `${p.alumnos?.nombres} ${p.alumnos?.apellidos}`, salon: salon(p), items: items(p), estado: p.estado, debe: deuda(p) > 0 ? S(deuda(p)) : null }))}
+            />
           )}
         </div>
       );
@@ -165,14 +142,14 @@ export default async function Produccion({
 
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Producción" sub="¿En qué paso van los pedidos?" />
+        <SimpleTitulo titulo="Producción" volver={{ href: "/panel/mas", texto: "Más" }} sub="¿En qué paso van los pedidos?" />
         <Aviso {...aviso} />
         <SimpleLista
           vacio=""
           filas={ETAPAS.map((e) => ({ key: e.estado, href: `/panel/produccion?vista=tablero&paso=${e.estado}`, titulo: e.titulo, valor: String(cuenta(e.estado)), tono: cuenta(e.estado) && e.estado !== "entregado" ? "debe" as const : "suave" as const }))}
         />
         <div className="simple-acciones">
-          <Link className="btn" href="/panel/produccion?vista=entregas"><Truck className="i" /> Entregar fotos</Link>
+          <Link className="btn" href="/panel/produccion?vista=entregas"><Truck className="i" /> Entregar pedidos</Link>
         </div>
       </div>
     );
@@ -182,9 +159,8 @@ export default async function Produccion({
     <>
       <PageHeader
         modulo="produccion"
-        title={sencilla && vista === "entregas" ? "Entregar fotos" : "Producción"}
-        subtitle={sencilla ? undefined : "El camino de cada pedido: edición, impresión y entrega."}
-        crumbs={sencilla && vista === "entregas" && campana ? [{ href: "/panel/produccion?vista=entregas", label: "Elegir otro colegio" }] : undefined}
+        title={vista === "entregas" ? "Entregas" : "Producción"}
+        subtitle={vista === "entregas" ? undefined : "El camino de cada pedido: edición, impresión y entrega."}
         actions={vista === "entregas" && campana ? <Imprimir label="Imprimir lista" /> : null}
       />
       <Aviso {...aviso} />

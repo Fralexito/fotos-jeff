@@ -6,11 +6,11 @@ Sistema interno del estudio. URL: **https://fotos-jeff.vercel.app/panel** (login
 
 | Pieza | Elección | Por qué |
 |---|---|---|
-| Framework | Next.js 15 (App Router, Server Components y Server Actions), React 19, TypeScript | Un solo código para PC y celular |
+| Framework | Next.js 16 (App Router, Server Components y Server Actions), React 19, TypeScript | Un solo código para PC y celular |
 | Datos, login y archivos | Supabase (Postgres + Auth + Storage), paquetes `@supabase/ssr` y `@supabase/supabase-js` | Una sola base para panel, motor y web |
 | Iconos | `lucide-react` | |
 | Hosting | Vercel, región `gru1` (São Paulo, en `vercel.json`) junto a Supabase `sa-east-1` | Latencia mínima desde Perú |
-| Estilos | CSS propio en `src/app/globals.css` (sin Tailwind), fuente local | Carga rápida |
+| Estilos | CSS propio sin Tailwind: `src/app/globals.css` (base, en `@layer base`) y `src/app/empresa.css` (aspecto actual, sin capa: siempre gana). Letra Hanken Grotesk incluida en el paquete | Carga rápida |
 
 ## Estructura del código
 
@@ -67,7 +67,10 @@ Definido en `src/lib/auth.ts` (`PERMISOS`) y reforzado en la base con RLS (`priv
 
 ## Diseño (decisiones de FADG)
 
-- Paleta por defecto **turquesa suave `#2a97a8`**. Cada persona elige en Ajustes: color (turquesa, azul, verde, violeta, coral, grafito), tema claro/oscuro, letra normal/grande/muy grande, densidad, sede por defecto y vista.
+- Desde dic-2026 el panel usa el mismo estilo que la web pública: azul de la toga, dorado solo en gráficos, fondo blanco y esquinas de 6 px. Cada persona elige en Ajustes: color, tema claro/oscuro, letra normal/grande/muy grande, densidad, sede por defecto y vista.
+- **Cobros, Entregas y Fotos** tienen su pantalla propia: `cobros/cobrador.tsx` (tocar a quien debe y registrar), `produccion/entregar.tsx` (marcar por salón y entregar) y `fotos/revisor.tsx` (una foto grande, Corregir o Aprobar).
+- El buscador acepta el código (`FJ-XXXX-XXXX`) o el número de boleta y abre la ficha del alumno.
+- No volver a Next.js 15: al aprobar una foto guardaba, pero la pantalla se quedaba esperando de forma intermitente. Con 16.5 no pasa.
 - **Vista sencilla por defecto** con interruptor a *Completa*. En pantallas nuevas: marcar bloques secundarios con la clase `detalle` (se ocultan en vista sencilla) y pasar `modulo` a `PageHeader` para el color de la sección.
 - Filtro de sede arriba ("Todas las sedes", Nauta, Iquitos (Liz), Iquitos (Dan)).
 - Debe verse bien en PC y en celular.
@@ -97,7 +100,7 @@ npm run build                   # comprobar antes de un PR
 ## Despliegue
 
 - Proyecto Vercel conectado a `Fralexito/fotos-jeff`, Root Directory = raíz, framework Next.js, región `gru1`.
-- Cada merge a `main` se publica solo. Cada PR tiene su vista previa.
+- Un merge a `main` no se publica solo (dic-2026): FADG decide cuándo y se lanza a mano en Vercel.
 - IDs (no secretos): proyecto `prj_DHvIAL14x0aBObmy7jYlZIamQ3XC`, equipo `team_B5iJFt0TEJdwlndED4XDfGca`.
 
 ## Dar acceso a una persona
@@ -113,7 +116,7 @@ Usuarios actuales: FADG (`dueno`) y Dan Gómez (`operador`). Las contraseñas no
 1. En **Fotos** se elige campaña y medidas; el navegador sube cada archivo directo al bucket `originales` y crea la fila en `fotos` con `estado = 'subida'`.
 2. El motor de la PC la toma, la edita y la deja `procesada` (verde) o `excepcion` (amarillo/rojo) → ver [03-motor-edicion](../03-motor-edicion/README.md).
 3. El panel muestra la vista previa (`ruta_vista`, URL firmada), el semáforo (`qa.semaforo`) y las alertas (`qa.alertas`).
-4. Botones: **Aprobar** (`aprobada`), **Rechazar** (`rechazada`), **Volver a editar** (vuelve a `subida`). La acción viaja en un campo oculto del formulario (arreglo del PR #21).
+4. Botones: **Aprobar** (`aprobada`), **Descartar** (`rechazada`), **Corregir** (vuelve a `subida`). La acción viaja en un campo oculto del formulario (arreglo del PR #21).
 
 Esquema completo de la base: [base-de-datos.md](base-de-datos.md).
 

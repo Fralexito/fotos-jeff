@@ -10,7 +10,7 @@ Sedes: nauta (Jefferson Gómez Tuesta, dueño), iquitos (Liz Nery Gómez Ríos),
 Yo soy FADG (GitHub Fralexito), nieto y responsable técnico. Respóndeme MUY corto, resultado primero. Antes de construir algo grande nuevo, muéstrame opciones de diseño y espera mi visto bueno. En GitHub y Supabase actúa sin pedir permiso e infórmame después, salvo borrar datos, gastar dinero o cambios irreversibles.
 
 Sistemas:
-1) Panel web /panel (CRM + ERP + Fotos): Next.js 15 + Supabase, Vercel región gru1. https://fotos-jeff.vercel.app/panel. Roles dueno/operador/fotografo. Vista sencilla por defecto; paleta turquesa #2a97a8.
+1) Panel web /panel (CRM + ERP + Fotos): Next.js 16 + Supabase, Vercel región gru1. https://fotos-jeff.vercel.app/panel. Roles dueno/operador/fotografo. Vista sencilla por defecto; paleta turquesa #2a97a8.
 2) Supabase "Fotos Jefferson" ref eaubdmwvqijgtdlevuje (São Paulo). Esquema en español en supabase/migrations (9 migraciones). Buckets: originales, procesadas, vouchers.
 3) Web pública Vite+React en web-publica/, https://fotos-jefferson.vercel.app, separada del panel. Pedidos por WhatsApp por sede (números aún de ejemplo).
 4) Motor de edición Python (pipeline/) en la PC con GPU: C:\dev\fotos-jeff-motor, iniciar_motor.bat. BiRefNet para silueta, todo lo demás determinista. Toma la cola de la tabla fotos (RPC tomar_fotos), semáforo verde/amarillo/rojo.

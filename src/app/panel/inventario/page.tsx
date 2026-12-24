@@ -34,7 +34,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
     });
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Materiales" sub="Cuánto queda de cada cosa" />
+        <SimpleTitulo titulo="Materiales" volver={{ href: "/panel/mas", texto: "Más" }} sub="Cuánto queda de cada cosa" />
         <Aviso {...aviso} />
         {bajos.length > 0 && (
           <>
@@ -56,7 +56,7 @@ export default async function Inventario({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         modulo="inventario"
-        title="Inventario"
+        title="Materiales"
         subtitle="Papel, marcos, tinta y todo lo que se usa para entregar los pedidos."
         actions={
           <Modal abrir={nuevo === "1"} label="Nuevo material" title="Nuevo material" icon={<Plus className="i" />}>

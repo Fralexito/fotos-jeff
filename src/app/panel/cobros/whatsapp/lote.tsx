@@ -11,7 +11,7 @@ export type Familia = {
 };
 
 const PLANTILLA =
-  "Hola, le saluda Fotos Jefferson. Le recordamos que tiene un saldo pendiente de {total} por {detalle}. Puede pagar por Yape o Plin, o en nuestro local. ¡Muchas gracias!";
+  "Hola, le saluda FOTOS JEFFERSON. Le recordamos que tiene un saldo pendiente de {total} por {detalle}. Puede pagar por Yape o Plin, o en nuestro local. ¡Muchas gracias!";
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const primerNombre = (alumno: string) => (alumno.split(", ")[1] ?? alumno).split(" ")[0];
 

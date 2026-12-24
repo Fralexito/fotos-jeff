@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ChevronRight, HandCoins, Search, ShoppingBag } from "lucide-react";
 import { puede, requirePerfil } from "@/lib/auth";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { SimpleLista, SimpleTitulo } from "@/components/simple";
 import { BusquedaViva } from "@/components/busqueda-viva";
+import { carasDe } from "@/lib/caras";
+import { salon } from "@/lib/datos";
 import { filtrarBusqueda, palabrasBusqueda } from "@/lib/buscar";
 
 type AlumnoEncontrado = {
@@ -24,6 +27,14 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
   const texto = q.trim();
   const hayTexto = palabrasBusqueda(texto).length > 0;
 
+  // Código o número de boleta: lleva directo a la ficha del alumno.
+  const codigo = texto.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (/^FJ[A-Z0-9]{8}$/.test(codigo) || /^\d{1,6}$/.test(texto)) {
+    const boleta = supabase.from("pedidos").select("alumno_id");
+    const { data } = await (codigo.startsWith("FJ") ? boleta.eq("codigo_web", `FJ-${codigo.slice(2, 6)}-${codigo.slice(6)}`) : boleta.eq("numero", Number(texto))).maybeSingle();
+    if (data) redirect(`/panel/alumnos/${data.alumno_id}`);
+  }
+
   const [colegios, alumnos] = hayTexto
     ? await Promise.all([
         filtrarBusqueda(supabase.from("colegios").select("id, codigo, nombre, ciudad"), texto).limit(10),
@@ -36,6 +47,7 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
       ])
     : [null, null];
 
+  const caras = perfil.preferencias.vista === "sencilla" ? await carasDe(supabase, (alumnos?.data ?? []).map((a) => a.id)) : new Map<string, string>();
   const nCol = colegios?.data?.length ?? 0;
   const nAlu = alumnos?.data?.length ?? 0;
 
@@ -43,16 +55,16 @@ export default async function Buscar({ searchParams }: { searchParams: Promise<{
   if (perfil.preferencias.vista === "sencilla") {
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Buscar" sub={texto ? `${nCol + nAlu} ${nCol + nAlu === 1 ? "resultado" : "resultados"} para “${texto}”` : "Escribe el apellido del alumno o el colegio"} />
-        <BusquedaViva autoFocus placeholder="Apellido, nombre o colegio" />
+        <SimpleTitulo titulo="Buscar alumno" volver={{ href: "/panel", texto: "Inicio" }} sub={texto ? `${nCol + nAlu} ${nCol + nAlu === 1 ? "resultado" : "resultados"} para “${texto}”` : undefined} />
+        <BusquedaViva autoFocus placeholder="Nombre o código de boleta" />
         {texto && (
           <SimpleLista
             vacio="No encontramos nada. Prueba solo con el apellido."
             filas={[
-              ...(colegios?.data ?? []).map((c) => ({ key: c.id, href: `/panel/colegios/${c.id}`, titulo: c.nombre, avatar: c.nombre, sub: `Colegio · ${c.ciudad}` })),
+              ...(colegios?.data ?? []).map((c) => ({ key: c.id, href: `/panel/colegios/${c.id}`, titulo: c.nombre, avatar: c.nombre, sub: `Colegio, ${c.ciudad}` })),
               ...(alumnos?.data ?? []).map((a) => ({
-                key: a.id, href: `/panel/alumnos/${a.id}`, titulo: `${a.apellidos}, ${a.nombres}`, avatar: `${a.nombres} ${a.apellidos}`,
-                sub: [a.campanas?.colegios?.nombre, a.grado && `${a.grado} ${a.seccion ?? ""}`].filter(Boolean).join(" · "),
+                key: a.id, href: `/panel/alumnos/${a.id}`, titulo: `${a.nombres} ${a.apellidos}`, avatar: `${a.nombres} ${a.apellidos}`, foto: caras.get(a.id),
+                sub: [salon(a), a.campanas?.colegios?.nombre].filter(Boolean).join(", "),
               })),
             ]}
           />

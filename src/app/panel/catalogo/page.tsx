@@ -28,7 +28,7 @@ export default async function Catalogo({ searchParams }: { searchParams: Promise
   if (perfil.preferencias.vista === "sencilla") {
     return (
       <div className="simple">
-        <SimpleTitulo titulo="Precios" sub="Lo que se vende" />
+        <SimpleTitulo titulo="Precios" volver={{ href: "/panel/mas", texto: "Más" }} sub="Lo que se vende" />
         <Aviso {...aviso} />
         {secciones.filter((x) => x.grupos.some(([, l]) => l.some((p) => p.activo))).map((x) => (
           <section key={x.cat} className="simple-dia">
