@@ -1,5 +1,5 @@
-import { CaretRight, Check, WhatsappLogo } from '@phosphor-icons/react'
-import { useEffect, useState } from 'react'
+import { CaretLeft, CaretRight, Check, WhatsappLogo } from '@phosphor-icons/react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PAQUETES, SEDES, TAMANOS, ZONAS, waLink } from './datos.js'
 
 /* ---------- rutas (#/pagina/parametro) ---------- */
@@ -20,8 +20,7 @@ export function useRuta() {
 }
 
 /* ---------- fotos ----------
-   Los retratos reales (g01…, c01) no están en el repositorio: solo se agregan con permiso de cada familia.
-   Mientras falten, se usa el maniquí con la toga del estudio. */
+   Retratos reales (g01…, c01): solo con permiso escrito de cada familia. Si falta un archivo, sale el maniquí. */
 const FOTOS = import.meta.glob('./fotos/*.webp', { eager: true, query: '?url', import: 'default' })
 const MUESTRA = FOTOS['./fotos/muestra.webp']
 export const foto = n => FOTOS[`./fotos/${n}.webp`] || (n === 'c01' ? FOTOS['./fotos/muestra-carnet.webp'] : MUESTRA)
@@ -79,15 +78,45 @@ export function Producto({ p, sub }) {
     </Link>
   )
 }
-export const Paquetes = () => (
-  <div className="packs">{PAQUETES.map(k => (
-    <div key={k.n} className={k.sel ? 'hot' : ''}>
-      <h3>{k.n}</h3><div className="big">S/ {k.p}<span>por alumno</span></div>
-      <ul>{k.f.map(x => <li key={x}><Check size={18} />{x}</li>)}</ul>
-      <Link a={'colegios/' + k.n} className={`btn ${k.sel ? '' : 'gh'}`}>Elegir {k.n}</Link>
-    </div>
-  ))}</div>
-)
+// Carrusel: desplazamiento nativo con ajuste al centro, así en el celular se pasa con el dedo.
+const MUESTRAS = {
+  Esencial: <Cuadro n="g03" />,
+  Recuerdo: <><Cuadro n="g01" marco="negro" /><Celular n="g01" /></>,
+  Familia: <><Cuadro n="g05" marco="dorado" /><Cuadro n="g05" marco="roble" /></>,
+}
+export function Paquetes() {
+  const pista = useRef(null)
+  const [i, setI] = useState(() => Math.max(0, PAQUETES.findIndex(k => k.sel)))
+  const mover = (n, behavior) => {
+    const t = pista.current, c = t.children[n]
+    t.scrollTo({ left: c.offsetLeft - (t.clientWidth - c.offsetWidth) / 2, behavior })
+  }
+  useLayoutEffect(() => {
+    mover(i, 'instant')
+    const t = pista.current
+    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && setI([...t.children].indexOf(e.target))), { root: t, rootMargin: '0px -49% 0px -49%' })
+    for (const c of t.children) io.observe(c)
+    return () => io.disconnect()
+  }, [])
+  const suave = n => mover(n, matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth')
+  return (
+    <section className="car" aria-roledescription="carrusel" aria-label="Paquetes">
+      <div className="carh">
+        <button type="button" className="fl" aria-label="Paquete anterior" disabled={i === 0} onClick={() => suave(i - 1)}><CaretLeft size={22} /></button>
+        <div className="cart">{PAQUETES.map((k, n) => <button type="button" key={k.n} aria-current={n === i} onClick={() => suave(n)}>{k.n}</button>)}</div>
+        <button type="button" className="fl" aria-label="Paquete siguiente" disabled={i === PAQUETES.length - 1} onClick={() => suave(i + 1)}><CaretRight size={22} /></button>
+      </div>
+      <div className="pista" ref={pista}>{PAQUETES.map((k, n) => (
+        <article key={k.n} className={n === i ? 'on' : ''} onFocus={() => n !== i && suave(n)}>
+          <div className="im" aria-hidden="true">{MUESTRAS[k.n]}</div>
+          <div className="tx"><h3>{k.n}</h3><div className="big">S/ {k.p}<span>por alumno</span></div>
+            <ul>{k.f.map(x => <li key={x}><Check size={18} />{x}</li>)}</ul>
+            <Link a={'colegios/' + k.n} className="btn">Elegir {k.n}</Link></div>
+        </article>
+      ))}</div>
+    </section>
+  )
+}
 export const Sedes = () => (
   <div className="sedes">{Object.values(SEDES).map(s => (
     <div key={s.wa}><h3>{s.n}</h3><p>{s.enc}</p><strong>{s.tel}</strong>
