@@ -5,6 +5,5 @@ Agrega tu fila **antes** de empezar y bórrala al fusionar.
 
 | Cuenta | Rama | Sistema | Archivos / tablas | Supabase | Desde |
 |---|---|---|---|---|---|
-| | | | | | |
 
 _(Vacío = nadie está trabajando.)_
